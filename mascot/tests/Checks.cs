@@ -55,6 +55,7 @@ namespace ClaudeMascot
             CheckBubbleJump();
             CheckLeisure();
             CheckChat();
+            CheckFistBump();
             CheckSun();
             if (args.Length > 0)
             {
@@ -484,6 +485,42 @@ namespace ClaudeMascot
             Equal("talks to the one that waits", "Chat Chat", LeisureOf(sessions.Visible(Start.AddSeconds(127), 5)));
             sessions.Apply(Create("UserPromptSubmit", "", "", "", "b", 7), Start.AddSeconds(128));
             Equal("goes on resting alone", "Rest None", LeisureOf(sessions.Visible(Start.AddSeconds(129), 5)));
+        }
+
+        // Lets neighbours at work bump fists now and then
+        // Input: none
+        // Output: none
+        private static void CheckFistBump()
+        {
+            Sessions sessions = new Sessions();
+            Habits habits = new Habits(new Random(3));
+            string pair;
+
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "a", 1), Start);
+            Equal("nobody to bump with", "Type", PosesOfMinute(sessions, habits));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "b", 2), Start);
+            pair = PosesOfMinute(sessions, habits);
+            Equal("both bump at once, and mostly work", "BumpLeft BumpRight,Type Type", pair);
+            Equal("not for long", true, Enumerable.Range(0, 60).Count(second => sessions.Visible(Start.AddSeconds(second), 5)[0].Clap != 0) <= 8);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "c", 3), Start);
+            Equal("the middle one takes turns", "BumpLeft BumpRight Type,Type BumpLeft BumpRight,Type Type Type", PosesOfMinute(sessions, habits));
+            sessions.Apply(Create("PermissionRequest", "Bash", "", "", "b", 4), Start);
+            Equal("does not disturb a question", "Type Wave Type", PosesOfMinute(sessions, habits));
+            sessions.Apply(Create("PostToolUse", "Bash", "", "", "b", 5), Start);
+            sessions.Apply(Create("SubagentStart", "", "", "x", "b", 6), Start);
+            Equal("does not disturb a director", "Type Direct Type", PosesOfMinute(sessions, habits));
+            Equal("feet on the ground", 0f, MascotArt.LiftOf(Pose.BumpLeft, 0.35));
+        }
+
+        // Lists what the mascots do together within a minute
+        // Input: sessions, habits
+        // Output: every combination once, in alphabetical order
+        private static string PosesOfMinute(Sessions sessions, Habits habits)
+        {
+            return string.Join(",", Enumerable.Range(0, 60)
+                .Select(second => string.Join(" ", sessions.Visible(Start.AddSeconds(second), 5).Select(status => habits.Next(status, second, 14))))
+                .Distinct()
+                .OrderBy(poses => poses, StringComparer.Ordinal));
         }
 
         // Creates the next-step question of the desktop app

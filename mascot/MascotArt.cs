@@ -167,10 +167,16 @@ namespace ClaudeMascot
                     DrawScratching(graphics, stance, time);
                     break;
                 case Pose.ClapLeft:
-                    DrawClap(graphics, stance, -1, time);
+                    DrawClap(graphics, stance, -1, time, false);
+                    break;
+                case Pose.BumpLeft:
+                    DrawClap(graphics, stance, -1, time, true);
+                    break;
+                case Pose.BumpRight:
+                    DrawClap(graphics, stance, 1, time, true);
                     break;
                 case Pose.ClapRight:
-                    DrawClap(graphics, stance, 1, time);
+                    DrawClap(graphics, stance, 1, time, false);
                     break;
                 case Pose.Jump:
                     stance.Eyes = Eyes.Happy;
@@ -971,19 +977,22 @@ namespace ClaudeMascot
             DrawRising(graphics, "?", time);
         }
 
-        // Draws one half of two mascots that clap hands in the middle between them
-        // Input: graphics, stance to change, side of the other one (-1 or 1), time
+        // Draws one half of two mascots that jump and clap hands in the middle between
+        // them, or bump fists on the ground
+        // Input: graphics, stance to change, side of the other one (-1 or 1), time,
+        // whether it is a fist bump
         // Output: none
-        private static void DrawClap(Graphics graphics, Stance stance, int side, double time)
+        private static void DrawClap(Graphics graphics, Stance stance, int side, double time, bool isBump)
         {
             float reach = Math.Abs(Wave(time, 1.4));
+            float height = isBump ? -28 : -52;
 
             stance.Eyes = Eyes.Happy;
             stance.Gaze = PointF.Empty;
-            stance.X = side * 13 * reach;
-            stance.Lift = LiftOf(Pose.ClapLeft, time);
-            stance.LeftArm = side < 0 ? -20 : -45;
-            stance.RightArm = side > 0 ? -20 : -45;
+            stance.X = side * (isBump ? 15 : 13) * reach;
+            stance.Lift = isBump ? 0 : LiftOf(Pose.ClapLeft, time);
+            stance.LeftArm = isBump ? 0 : side < 0 ? -20 : -45;
+            stance.RightArm = isBump ? 0 : side > 0 ? -20 : -45;
             graphics.TranslateTransform(stance.X, 0);
             DrawShadow(graphics, stance.Lift);
             graphics.TranslateTransform(-stance.X, 0);
@@ -998,7 +1007,7 @@ namespace ClaudeMascot
                         float x = (float)Math.Cos(angle);
                         float y = (float)Math.Sin(angle);
 
-                        graphics.DrawLine(spark, Width / 2f + x * 10, -52 + y * 10, Width / 2f + x * 20, -52 + y * 20);
+                        graphics.DrawLine(spark, Width / 2f + x * 10, height + y * 10, Width / 2f + x * 20, height + y * 20);
                     }
                 }
             }

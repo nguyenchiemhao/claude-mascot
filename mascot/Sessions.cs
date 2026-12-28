@@ -75,7 +75,7 @@ namespace ClaudeMascot
         // True when Claude has just finished long work
         public bool IsParty = false;
 
-        // Side of the neighbour to clap hands with: -1 left, 1 right, 0 none
+        // Side of the neighbour to clap hands or bump fists with: -1 left, 1 right, 0 none
         public int Clap = 0;
         public List<AgentStatus> Agents = new List<AgentStatus>();
 
@@ -129,6 +129,8 @@ namespace ClaudeMascot
         private static readonly TimeSpan LongWork = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan PartyTime = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan QuestionTime = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan BumpRound = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan BumpTime = TimeSpan.FromSeconds(3);
         private static readonly TimeSpan CoffeeTime = TimeSpan.FromSeconds(20);
         private static readonly TimeSpan ChatTime = TimeSpan.FromSeconds(12);
         private static readonly TimeSpan TalkTime = TimeSpan.FromSeconds(2.5);
@@ -344,6 +346,7 @@ namespace ClaudeMascot
                 shown.Add(new Status());
             }
             PairUp(shown);
+            BumpFists(shown, now);
             FindCompany(shown, now);
             return shown;
         }
@@ -573,6 +576,37 @@ namespace ClaudeMascot
                     i++;
                 }
             }
+        }
+
+        // Lets neighbours at work bump fists now and then. With more than two, the
+        // pairs change every time.
+        // Input: sessions to show, current time
+        // Output: none
+        private static void BumpFists(List<Status> shown, DateTime now)
+        {
+            int first = shown.Count > 2 ? (int)(now.Ticks / BumpRound.Ticks % 2) : 0;
+
+            if (now.Ticks % BumpRound.Ticks >= BumpTime.Ticks)
+            {
+                return;
+            }
+            for (int i = first; i + 1 < shown.Count; i++)
+            {
+                if (CanBump(shown[i]) && CanBump(shown[i + 1]) && shown[i + 1].Agents.Count == 0)
+                {
+                    shown[i].Clap = -1;
+                    shown[i + 1].Clap = 1;
+                    i++;
+                }
+            }
+        }
+
+        // Tells whether a session has a hand free
+        // Input: status
+        // Output: boolean
+        private static bool CanBump(Status status)
+        {
+            return status.Mood == Mood.Working && status.RunningAgents == 0 && !status.IsStuck;
         }
 
         // Counts the tools that the session itself is running

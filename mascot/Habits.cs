@@ -23,6 +23,8 @@ namespace ClaudeMascot
         ClapLeft,
         ClapRight,
         Bye,
+        BumpLeft,
+        BumpRight,
     }
 
     // Decides what the mascot does, including how it spends its free time.
@@ -77,6 +79,10 @@ namespace ClaudeMascot
                 if (isFree && status.IsStuck)
                 {
                     return Pose.Scratch;
+                }
+                if (status.Clap != 0 && status.Mood == Mood.Working)
+                {
+                    return status.Clap < 0 ? Pose.BumpLeft : Pose.BumpRight;
                 }
                 if (status.Clap != 0)
                 {

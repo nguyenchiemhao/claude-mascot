@@ -27,6 +27,8 @@ doing on this PC.
   searching, a keyboard for commands and other tools, paper and pencil for
   writing files, three dots for thinking.
 - A finished agent drinks tea for 7 seconds, waves goodbye for 3, and leaves.
+- Two neighbours at work bump fists for 3 seconds every 30 seconds. With more sessions
+  the pairs take turns. One that waits for you, directs agents or may hang is left alone.
 - A finished session has a coffee for 20 seconds after its joy, waves goodbye for 3, and
   leaves. If another one is resting, they chat for 12 seconds, one at a time with a
   speech balloon, and then wave and leave together. One with a blue "?" waves to its
