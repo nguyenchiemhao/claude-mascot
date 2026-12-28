@@ -27,6 +27,9 @@ namespace ClaudeMascot
         private const int Hats = 5;
         private const float AgentScale = 0.62f;
         public const float AgentWidth = 68;
+        // Size of a mascot on a cloud, and how high it stands there
+        private const float CloudScale = 0.8f;
+        private const float CloudHeight = 20;
         private const float Ground = Height - 2;
         private const float Block = 6;
         private const float BodyWidth = 12 * Block;
@@ -86,6 +89,18 @@ namespace ClaudeMascot
             public Eyes Eyes;
             public PointF Gaze;
             public Gear Gear;
+        }
+
+        // Draws a cloud and lets the mascot stand on it, a little smaller, so that the
+        // cloud stays behind everything the mascot does
+        // Input: graphics, moved to the place of the mascot; it stays changed
+        // Output: none
+        public static void StandOnCloud(Graphics graphics)
+        {
+            SkyArt.DrawCloud(graphics, Width / 2f, Height - 21, 1.4f, Color.White);
+            graphics.TranslateTransform(Width / 2f, Height - CloudHeight);
+            graphics.ScaleTransform(CloudScale, CloudScale);
+            graphics.TranslateTransform(-Width / 2f, -Height);
         }
 
         // Draws the mascot in a cleared area of Width x Height

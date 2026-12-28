@@ -619,11 +619,11 @@ namespace ClaudeMascot
             graphics.TranslateTransform(MascotArt.Width / 2f, MascotArt.Height);
             graphics.ScaleTransform(size, size);
             graphics.TranslateTransform(-MascotArt.Width / 2f, -MascotArt.Height);
-            MascotArt.Draw(graphics, pose, time, status.Facing != 0 ? new PointF(status.Facing, 0) : LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear);
             if (status.IsCloud)
             {
-                SkyArt.DrawCloud(graphics, MascotArt.Width / 2f, MascotArt.Height - 14, 0.85f, Color.White);
+                MascotArt.StandOnCloud(graphics);
             }
+            MascotArt.Draw(graphics, pose, time, status.Facing != 0 ? new PointF(status.Facing, 0) : LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear);
             if (status.IsTalking)
             {
                 MascotArt.DrawChat(graphics, seconds);
