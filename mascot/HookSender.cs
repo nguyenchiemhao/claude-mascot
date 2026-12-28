@@ -32,6 +32,7 @@ namespace ClaudeMascot
                 }
                 if (hook != null)
                 {
+                    hook.App = AppWindow.FindOwner();
                     Send(mascot, hook.ToText());
                 }
             }

@@ -10,10 +10,11 @@ doing on this PC.
 | asks a question or needs permission | waves with a red "!" until you answer |
 | has finished | jumps for joy for 6 seconds |
 | hits an API error | shakes with crossed eyes for 20 seconds |
-| does nothing | drinks coffee, lies on the beach, sleeps, listens to music or goes fishing |
+| does nothing | rests as the hour suggests: coffee in the morning, the beach or fishing by day, music in the evening, sleep from 22:00 to 5:00 |
 
 - Every busy session has its own mascot, 5 at most, with its own hat: crown, top
-  hat, Santa hat, chef hat, woolly hat. The idle mascot wears none. If there are
+  hat, Santa hat, chef hat, woolly hat. The Santa hat is for December only; in other
+  months it is a straw hat. The idle mascot wears none. If there are
   more sessions, waiting ones come first, then errors, finished and working ones.
 - Every running agent is a small mascot beside its session. After 4 a number
   shows how many more there are.
@@ -23,9 +24,11 @@ doing on this PC.
   searching, a keyboard for commands and other tools, paper and pencil for
   writing files, three dots for thinking.
 - A finished agent drinks tea for 7 seconds, waves goodbye for 3, and leaves.
-- Rest the mouse on a mascot to see the folder and the number of agents.
+- Rest the mouse on a mascot to see the folder, the number of agents and how long
+  the turn has taken. On a small one it shows the kind of agent and its time.
 - A rest lasts 60 to 100 seconds, then comes another one. A click ends it sooner.
-- Click it and it says "Hi!". Drag it along the taskbar.
+- When it waves because Claude needs you, a click opens the window of that
+  session: the desktop app, an editor or a terminal. Any other click gets a "Hi!". Drag it along the taskbar.
 - The tray icon has "Start with Windows" and "Exit".
 - They hide while a full-screen app is active or the PC is locked.
 

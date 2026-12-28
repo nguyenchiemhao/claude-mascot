@@ -27,7 +27,10 @@ namespace ClaudeMascot
         private const double GestureSeconds = 3;
         private const double LeastRestSeconds = 60;
         private const double MoreRestSeconds = 40;
-        private static readonly Pose[] Rests = { Pose.Coffee, Pose.Beach, Pose.Sleep, Pose.Music, Pose.Fish };
+        private static readonly Pose[] MorningRests = { Pose.Coffee, Pose.Music };
+        private static readonly Pose[] DayRests = { Pose.Beach, Pose.Fish, Pose.Music, Pose.Coffee };
+        private static readonly Pose[] EveningRests = { Pose.Music, Pose.Fish, Pose.Sleep };
+        private static readonly Pose[] NightRests = { Pose.Sleep };
         private readonly Random random;
         private Pose activity = Pose.Sit;
         private Pose lastRest = Pose.Sit;
@@ -46,7 +49,7 @@ namespace ClaudeMascot
         // Output: none
         public void Touch(double seconds)
         {
-            if (Rests.Contains(activity))
+            if (IsResting())
             {
                 activity = Pose.Stretch;
                 nextChange = seconds + GestureSeconds;
@@ -54,9 +57,9 @@ namespace ClaudeMascot
         }
 
         // Chooses the pose for this moment
-        // Input: status of the session, time in seconds
+        // Input: status of the session, time in seconds, hour of the day
         // Output: pose
-        public Pose Next(Status status, double seconds)
+        public Pose Next(Status status, double seconds, int hour)
         {
             bool isFree = status.Mood == Mood.Idle || status.Mood == Mood.Working;
 
@@ -68,26 +71,52 @@ namespace ClaudeMascot
             }
             if (seconds >= nextChange)
             {
-                ChangeActivity(seconds);
+                ChangeActivity(seconds, RestsAt(hour));
             }
             return activity;
         }
 
         // Goes from one rest to the next, with a short gesture between them
-        // Input: time in seconds
+        // Input: time in seconds, rests that suit the hour
         // Output: none
-        private void ChangeActivity(double seconds)
+        private void ChangeActivity(double seconds, Pose[] rests)
         {
-            Pose[] others = Rests.Where(rest => rest != lastRest).ToArray();
+            Pose[] others = rests.Length > 1 ? rests.Where(rest => rest != lastRest).ToArray() : rests;
+            bool isFirst = lastRest == Pose.Sit;
 
-            if (Rests.Contains(activity))
+            // Nobody wakes up only to go on sleeping.
+            if (IsResting() && !(activity == Pose.Sleep && rests == NightRests))
             {
                 activity = random.Next(2) == 0 ? Pose.Stretch : Pose.Scuttle;
                 nextChange = seconds + GestureSeconds;
                 return;
             }
-            activity = lastRest = others[random.Next(others.Length)];
+            activity = lastRest = isFirst && rests == MorningRests ? Pose.Coffee : others[random.Next(others.Length)];
             nextChange = seconds + LeastRestSeconds + random.NextDouble() * MoreRestSeconds;
+        }
+
+        // Tells whether the mascot is in the middle of a rest
+        // Input: none
+        // Output: boolean
+        private bool IsResting()
+        {
+            return activity != Pose.Sit && activity != Pose.Stretch && activity != Pose.Scuttle;
+        }
+
+        // Lists the rests that suit the time of day
+        // Input: hour, 0 to 23
+        // Output: rests
+        private static Pose[] RestsAt(int hour)
+        {
+            if (hour >= 22 || hour < 5)
+            {
+                return NightRests;
+            }
+            if (hour < 11)
+            {
+                return MorningRests;
+            }
+            return hour < 18 ? DayRests : EveningRests;
         }
 
         // Matches a pose to what Claude is doing

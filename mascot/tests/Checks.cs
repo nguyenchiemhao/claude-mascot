@@ -29,6 +29,8 @@ namespace ClaudeMascot
             CheckMessage();
             CheckHabits();
             CheckDirecting();
+            CheckTimeOfDay();
+            CheckClock();
             if (args.Length > 0)
             {
                 DrawSheet(args[0]);
@@ -243,9 +245,13 @@ namespace ClaudeMascot
         // Output: none
         private static void CheckMessage()
         {
-            HookEvent read = HookEvent.FromJson("{\"session_id\":\"s1\",\"cwd\":\"D:\\\\work\\\\b\u1ec3 c\u00e1\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"a\\tb\"}}", 7);
-            HookEvent carried = HookEvent.FromText(read.ToText());
+            HookEvent read = HookEvent.FromJson("{\"session_id\":\"s1\",\"cwd\":\"D:\\\\work\\\\b\u1ec3 c\u00e1\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"agent_type\":\"Plan\",\"tool_input\":{\"command\":\"a\\tb\"}}", 7);
+            HookEvent carried;
 
+            read.App = 1234;
+            carried = HookEvent.FromText(read.ToText());
+            Equal("app", 1234, carried.App);
+            Equal("agent type", "Plan", carried.AgentType);
             Equal("event", "PreToolUse", carried.Name);
             Equal("session", "s1", carried.Session);
             Equal("tool", "Bash", carried.Tool);
@@ -262,16 +268,16 @@ namespace ClaudeMascot
         // Output: none
         private static void CheckHabits()
         {
-            Pose[] rests = { Pose.Coffee, Pose.Beach, Pose.Sleep, Pose.Music, Pose.Fish };
+            Pose[] rests = { Pose.Coffee, Pose.Beach, Pose.Music, Pose.Fish };
             Habits habits = new Habits(new Random(3));
             Status idle = new Status();
             List<Pose> seen = new List<Pose>();
             Pose pose;
 
-            Equal("starts sitting", Pose.Sit, habits.Next(idle, 0));
+            Equal("starts sitting", Pose.Sit, habits.Next(idle, 0, 14));
             for (double t = 0; t < 1800; t += 0.5)
             {
-                pose = habits.Next(idle, t);
+                pose = habits.Next(idle, t, 14);
                 if (rests.Contains(pose) && (seen.Count == 0 || seen.Last() != pose))
                 {
                     seen.Add(pose);
@@ -280,20 +286,20 @@ namespace ClaudeMascot
             Equal("rests in every way", rests.Length, seen.Distinct().Count());
             Equal("does not hurry", true, seen.Count <= 1800 / 60);
             Equal("does not rest too long", true, seen.Count >= 1800 / 110);
-            Equal("rests at the end", true, rests.Contains(habits.Next(idle, 1800)) || habits.Next(idle, 1805) != Pose.Sit);
-            habits.Next(idle, 1900);
-            while (!rests.Contains(habits.Next(idle, 1905)))
+            Equal("rests at the end", true, rests.Contains(habits.Next(idle, 1800, 14)) || habits.Next(idle, 1805, 14) != Pose.Sit);
+            habits.Next(idle, 1900, 14);
+            while (!rests.Contains(habits.Next(idle, 1905, 14)))
             {
                 habits = new Habits(new Random(4));
-                habits.Next(idle, 1890);
+                habits.Next(idle, 1890, 14);
             }
             habits.Touch(1906);
-            Equal("wakes with a stretch", Pose.Stretch, habits.Next(idle, 1906.1));
-            Equal("types", Pose.Type, habits.Next(new Status { Mood = Mood.Working }, 2000));
-            Equal("waves", Pose.Wave, habits.Next(new Status { Mood = Mood.Waiting }, 2001));
-            Equal("jumps", Pose.Jump, habits.Next(new Status { Mood = Mood.Done }, 2002));
-            Equal("shakes", Pose.Shake, habits.Next(new Status { Mood = Mood.Failed }, 2003));
-            Equal("sits a moment after work", Pose.Sit, habits.Next(idle, 2004));
+            Equal("wakes with a stretch", Pose.Stretch, habits.Next(idle, 1906.1, 14));
+            Equal("types", Pose.Type, habits.Next(new Status { Mood = Mood.Working }, 2000, 14));
+            Equal("waves", Pose.Wave, habits.Next(new Status { Mood = Mood.Waiting }, 2001, 14));
+            Equal("jumps", Pose.Jump, habits.Next(new Status { Mood = Mood.Done }, 2002, 14));
+            Equal("shakes", Pose.Shake, habits.Next(new Status { Mood = Mood.Failed }, 2003, 14));
+            Equal("sits a moment after work", Pose.Sit, habits.Next(idle, 2004, 14));
         }
 
         // Directs its agents while they work
@@ -305,11 +311,74 @@ namespace ClaudeMascot
             List<AgentStatus> working = new List<AgentStatus> { new AgentStatus { Work = Work.Type } };
             List<AgentStatus> leaving = new List<AgentStatus> { new AgentStatus { Work = Work.Rest } };
 
-            Equal("directs while it works", Pose.Direct, habits.Next(new Status { Mood = Mood.Working, Agents = working }, 1));
-            Equal("directs after its own answer", Pose.Direct, habits.Next(new Status { Agents = working }, 500));
-            Equal("a question comes first", Pose.Wave, habits.Next(new Status { Mood = Mood.Waiting, Agents = working }, 501));
-            Equal("waits for the goodbyes", Pose.Sit, habits.Next(new Status { Agents = leaving }, 900));
-            Equal("types when agents have left", Pose.Type, habits.Next(new Status { Mood = Mood.Working, Agents = leaving }, 901));
+            Equal("directs while it works", Pose.Direct, habits.Next(new Status { Mood = Mood.Working, Agents = working }, 1, 14));
+            Equal("directs after its own answer", Pose.Direct, habits.Next(new Status { Agents = working }, 500, 14));
+            Equal("a question comes first", Pose.Wave, habits.Next(new Status { Mood = Mood.Waiting, Agents = working }, 501, 14));
+            Equal("waits for the goodbyes", Pose.Sit, habits.Next(new Status { Agents = leaving }, 900, 14));
+            Equal("types when agents have left", Pose.Type, habits.Next(new Status { Mood = Mood.Working, Agents = leaving }, 901, 14));
+        }
+
+        // Rests as the time of day suggests, and keeps Santa for December
+        // Input: none
+        // Output: none
+        private static void CheckTimeOfDay()
+        {
+            Equal("first coffee", Pose.Coffee, RestsAt(7)[0]);
+            Equal("no sleep in the morning", false, RestsAt(9).Contains(Pose.Sleep));
+            Equal("beach by day", true, RestsAt(14).Contains(Pose.Beach));
+            Equal("no beach in the evening", false, RestsAt(20).Contains(Pose.Beach));
+            Equal("sleeps at night", "Sleep", string.Join(" ", RestsAt(23).Distinct()));
+            Equal("sleeps after midnight", "Sleep", string.Join(" ", RestsAt(3).Distinct()));
+            Equal("Santa in December", 2, MascotArt.HatFor(2, new DateTime(2026, 12, 5)));
+            Equal("no Santa in June", false, MascotArt.HatFor(2, new DateTime(2026, 6, 5)) == 2);
+            Equal("hats still differ in June", Sessions.SessionLooks, Enumerable.Range(0, Sessions.SessionLooks).Select(look => MascotArt.HatFor(look, new DateTime(2026, 6, 5))).Distinct().Count());
+            Equal("no hat stays no hat", -1, MascotArt.HatFor(-1, new DateTime(2026, 6, 5)));
+        }
+
+        // Lists the rests of half an hour
+        // Input: hour of the day
+        // Output: rests in order
+        private static List<Pose> RestsAt(int hour)
+        {
+            Habits habits = new Habits(new Random(5));
+            Status idle = new Status();
+            List<Pose> poses = new List<Pose>();
+
+            for (double t = 0; t < 1800; t += 1)
+            {
+                poses.Add(habits.Next(idle, t, hour));
+            }
+            return poses.Where(pose => pose != Pose.Sit && pose != Pose.Stretch && pose != Pose.Scuttle).ToList();
+        }
+
+        // Measures the time of a turn and of each agent
+        // Input: none
+        // Output: none
+        private static void CheckClock()
+        {
+            Sessions sessions = new Sessions();
+
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
+            sessions.Apply(Create("SubagentStart", "", "", "a", "s", 2), Start.AddSeconds(60));
+            Equal("turn", "2m 05s", MascotArt.Describe(Current(sessions, Start.AddSeconds(125)).Time));
+            Equal("agent", "1m 05s", MascotArt.Describe(Current(sessions, Start.AddSeconds(125)).Agents[0].Time));
+            Equal("agent name", "Explore", Current(sessions, Start.AddSeconds(125)).Agents[0].Name);
+            sessions.Apply(Create("Stop", "", "", "", "s", 3), Start.AddSeconds(130));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 4), Start.AddSeconds(140));
+            Equal("news of an agent is the same turn", 150.0, Current(sessions, Start.AddSeconds(150)).Time.TotalSeconds);
+            sessions.Apply(Create("SubagentStop", "", "", "a", "s", 5), Start.AddSeconds(160));
+            Equal("agent time stops", 100.0, Current(sessions, Start.AddSeconds(165)).Agents[0].Time.TotalSeconds);
+            sessions.Apply(Create("Stop", "", "", "", "s", 6), Start.AddSeconds(170));
+            Equal("turn time stops", 170.0, Current(sessions, Start.AddSeconds(174)).Time.TotalSeconds);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 7), Start.AddSeconds(174));
+            Equal("a new turn", 6.0, Current(sessions, Start.AddSeconds(180)).Time.TotalSeconds);
+            sessions.Apply(Create("SubagentStart", "", "", "b", "s", 8), Start.AddSeconds(200));
+            sessions.Apply(Create("Stop", "", "", "", "s", 9), Start.AddSeconds(210));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 10), Start.AddHours(2));
+            Equal("a new turn after an agent vanished", 0.0, Current(sessions, Start.AddHours(2)).Time.TotalSeconds);
+            Equal("seconds", "9s", MascotArt.Describe(TimeSpan.FromSeconds(9.7)));
+            Equal("hours", "2h 03m", MascotArt.Describe(TimeSpan.FromMinutes(123.5)));
+            Equal("app of the session", 77, Current(sessions, Start.AddSeconds(180)).App);
         }
 
         // Draws every pose at two moments
@@ -359,7 +428,7 @@ namespace ClaudeMascot
         // Output: event
         private static HookEvent Create(string name, string tool, string note, string agent, string session, long eventOrder)
         {
-            return new HookEvent { Name = name, Tool = tool, Note = note, Agent = agent, Session = session, Order = eventOrder, Folder = "app" };
+            return new HookEvent { Name = name, Tool = tool, Note = note, Agent = agent, Session = session, Order = eventOrder, Folder = "app", AgentType = "Explore", App = 77 };
         }
 
         // Reports a value that is not as expected

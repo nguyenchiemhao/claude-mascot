@@ -12,6 +12,8 @@ namespace ClaudeMascot
         public const int WS_EX_LAYERED = 0x00080000;
         public const int WS_EX_TRANSPARENT = 0x00000020;
         public const uint SMTO_NORMAL = 0x0;
+        public const int SW_RESTORE = 9;
+        public const uint TH32CS_SNAPPROCESS = 0x2;
         public const int WM_COPYDATA = 0x004A;
         public const int WS_EX_TOPMOST = 0x00000008;
         public const int WS_EX_TOOLWINDOW = 0x00000080;
@@ -20,6 +22,24 @@ namespace ClaudeMascot
         public const int WM_MOUSEACTIVATE = 0x0021;
         private const int ULW_ALPHA = 2;
         private const int AC_SRC_ALPHA = 1;
+
+        public delegate bool EnumWindowsCallback(IntPtr window, IntPtr data);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        public struct ProcessEntry
+        {
+            public int Size;
+            public int Usage;
+            public int Id;
+            public IntPtr Heap;
+            public int Module;
+            public int Threads;
+            public int Parent;
+            public int Priority;
+            public int Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string File;
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         public struct Point
@@ -48,6 +68,39 @@ namespace ClaudeMascot
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+
+        [DllImport("user32.dll")]
+        public static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr data);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsIconic(IntPtr window);
+
+        [DllImport("user32.dll")]
+        public static extern bool ShowWindow(IntPtr window, int command);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetForegroundWindow(IntPtr window);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetWindowText(IntPtr window, StringBuilder text, int capacity);
+
+        [DllImport("user32.dll")]
+        public static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern IntPtr CreateToolhelp32Snapshot(uint flags, int process);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "Process32FirstW")]
+        public static extern bool Process32First(IntPtr snapshot, ref ProcessEntry entry);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "Process32NextW")]
+        public static extern bool Process32Next(IntPtr snapshot, ref ProcessEntry entry);
+
+        [DllImport("kernel32.dll")]
+        public static extern bool CloseHandle(IntPtr item);
 
         [DllImport("user32.dll")]
         public static extern IntPtr GetForegroundWindow();

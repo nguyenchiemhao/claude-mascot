@@ -37,6 +37,10 @@ namespace ClaudeMascot
         private double dragFromRight;
         private bool isPressed;
         private bool isDragged;
+        private List<Status> frame = new List<Status>();
+        private Point framePosition;
+        private float frameScale = 1;
+        private int frameWidth;
 
         // Creates the window at the place where the user left it
         // Input: none
@@ -140,11 +144,16 @@ namespace ClaudeMascot
             }
         }
 
-        // Ends a drag, or greets after a click
+        // Ends a drag. A click on a session that waits for the user opens its
+        // window; any other click is greeted.
         // Input: event
         // Output: none
         protected override void OnMouseUp(MouseEventArgs e)
         {
+            AgentStatus agent;
+            float middle;
+            Status status;
+
             base.OnMouseUp(e);
             if (e.Button != MouseButtons.Left || !isPressed)
             {
@@ -158,6 +167,11 @@ namespace ClaudeMascot
             }
             else
             {
+                status = FindUnderMouse(out agent, out middle);
+                if (status != null && status.Mood == Mood.Waiting && AppWindow.Show(status.App, status.Folder))
+                {
+                    return;
+                }
                 greetUntil = clock.Elapsed.TotalSeconds + GreetSeconds;
             }
             ShowFrame();
@@ -221,6 +235,10 @@ namespace ClaudeMascot
             bool isAsleep = false;
             float x = width;
 
+            frame = shown;
+            framePosition = position;
+            frameScale = scale;
+            frameWidth = width;
             using (Bitmap picture = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb))
             {
                 using (Graphics graphics = Graphics.FromImage(picture))
@@ -232,7 +250,7 @@ namespace ClaudeMascot
                     }
                     graphics.ResetTransform();
                     graphics.ScaleTransform(scale, scale);
-                    DrawText(graphics, shown, position, scale, width);
+                    DrawText(graphics);
                 }
                 Native.Present(Handle, picture, position);
             }
@@ -244,12 +262,12 @@ namespace ClaudeMascot
         // Output: true when it sleeps
         private bool DrawSession(Graphics graphics, Status status, PointF corner, float x, float scale, double seconds)
         {
-            Pose pose = habits.Next(status, seconds);
+            Pose pose = habits.Next(status, seconds, DateTime.Now.Hour);
 
             graphics.ResetTransform();
             graphics.ScaleTransform(scale, scale);
             graphics.TranslateTransform(x, 0);
-            MascotArt.Draw(graphics, pose, seconds + x * 0.01, LookAtMouse(corner, scale), status.Look);
+            MascotArt.Draw(graphics, pose, seconds + x * 0.01, LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now));
             graphics.TranslateTransform(MascotArt.Width - AgentsOverlap, 0);
             MascotArt.DrawAgents(graphics, status.Agents, seconds);
             return pose == Pose.Sleep && status.Agents.Count == 0;
@@ -267,39 +285,86 @@ namespace ClaudeMascot
             return new PointF(x / distance, y / distance);
         }
 
-        // Draws a greeting after a click, or the folder of the session under the mouse
-        // Input: graphics, statuses, window position, scale, picture width
+        // Draws a greeting after a click, or facts about the mascot under the mouse
+        // Input: graphics
         // Output: none
-        private void DrawText(Graphics graphics, List<Status> shown, Point position, float scale, int width)
+        private void DrawText(Graphics graphics)
         {
-            float mouseX = (Cursor.Position.X - position.X) / scale;
-            float mouseY = (Cursor.Position.Y - position.Y) / scale;
-            bool isInside = mouseY >= MascotArt.Height / 2 && mouseY < MascotArt.Height;
-            bool isGreeting = clock.Elapsed.TotalSeconds < greetUntil;
-            float right = width;
-            float left;
+            AgentStatus agent;
+            float middle;
+            Status status = FindUnderMouse(out agent, out middle);
+            string text;
 
-            foreach (Status status in shown)
+            if (status == null)
             {
-                left = right - MascotArt.Width - MascotArt.AgentsWidth(status.Agents.Count);
-                if (isInside && mouseX >= left && mouseX < right)
-                {
-                    if (isGreeting || status.Folder != "")
-                    {
-                        MascotArt.DrawBubble(graphics, isGreeting ? "Hi!" : Describe(status), left + MascotArt.Width / 2f, width);
-                    }
-                    return;
-                }
-                right = left;
+                return;
+            }
+            text = clock.Elapsed.TotalSeconds < greetUntil ? "Hi!" : Describe(status, agent);
+            if (text != "")
+            {
+                MascotArt.DrawBubble(graphics, text, middle, frameWidth);
             }
         }
 
-        // Describes a session in a few words
-        // Input: status
-        // Output: text
-        private static string Describe(Status status)
+        // Finds the mascot under the mouse in the last frame
+        // Input: none
+        // Output: its session or null, its agent or null, and its middle in the picture
+        private Status FindUnderMouse(out AgentStatus agent, out float middle)
         {
-            return status.RunningAgents == 0 ? status.Folder : status.Folder + ", " + status.RunningAgents + (status.RunningAgents == 1 ? " agent" : " agents");
+            float x = (Cursor.Position.X - framePosition.X) / frameScale;
+            float y = (Cursor.Position.Y - framePosition.Y) / frameScale;
+            float left = frameWidth;
+            float right;
+            int place;
+            List<AgentStatus> agents;
+
+            agent = null;
+            middle = 0;
+            if (y < MascotArt.Height / 2 || y >= MascotArt.Height)
+            {
+                return null;
+            }
+            foreach (Status status in frame)
+            {
+                right = left;
+                left -= MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count);
+                if (x < left || x >= right)
+                {
+                    continue;
+                }
+                middle = left + MascotArt.Width / 2f;
+                agents = MascotArt.ChooseAgents(status.Agents);
+                place = (int)Math.Floor((x - left - MascotArt.Width + AgentsOverlap) / MascotArt.AgentWidth);
+                if (place >= 0 && place < agents.Count)
+                {
+                    agent = agents[place];
+                    middle = left + MascotArt.Width - AgentsOverlap + (place + 0.5f) * MascotArt.AgentWidth;
+                }
+                return status;
+            }
+            return null;
+        }
+
+        // Describes a session or one of its agents in a few words
+        // Input: status, agent or null
+        // Output: text, empty for the resting mascot
+        private static string Describe(Status status, AgentStatus agent)
+        {
+            string text = status.Folder;
+
+            if (agent != null)
+            {
+                return (agent.Name == "" ? "agent" : agent.Name) + (agent.IsDone ? ", done in " : ", ") + MascotArt.Describe(agent.Time);
+            }
+            if (text == "")
+            {
+                return "";
+            }
+            if (status.RunningAgents > 0)
+            {
+                text += ", " + status.RunningAgents + (status.RunningAgents == 1 ? " agent" : " agents");
+            }
+            return text + ", " + MascotArt.Describe(status.Time);
         }
 
         // Gets the scale of the screen

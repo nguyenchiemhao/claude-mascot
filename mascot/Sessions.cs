@@ -32,6 +32,8 @@ namespace ClaudeMascot
         public int Look;
         public Work Work;
         public float Size = 1;
+        public string Name = "";
+        public TimeSpan Time = TimeSpan.Zero;
 
         // True when the agent has finished and is about to leave
         public bool IsDone
@@ -46,6 +48,10 @@ namespace ClaudeMascot
         public Mood Mood;
         public string Folder = "";
         public int Look = -1;
+        public TimeSpan Time = TimeSpan.Zero;
+
+        // Process whose window shows the session, 0 when unknown
+        public int App = 0;
         public List<AgentStatus> Agents = new List<AgentStatus>();
 
         // Counts the agents that still work
@@ -68,6 +74,9 @@ namespace ClaudeMascot
             public string WaitingTool = "";
             public string WaitingAgent = "";
             public DateTime Since;
+            public DateTime StartedAt;
+            public DateTime? StoppedAt;
+            public int App;
             public DateTime LastNews;
             public long Order;
             public int Number;
@@ -81,6 +90,8 @@ namespace ClaudeMascot
             public bool IsRunning;
             public bool IsToolRunning;
             public string Tool = "";
+            public string Name = "";
+            public DateTime StartedAt;
             public int Look = -1;
             public DateTime? DoneAt;
             public DateTime LastNews;
@@ -106,12 +117,13 @@ namespace ClaudeMascot
 
             if (!all.TryGetValue(hook.Session, out session))
             {
-                session = new Session { Number = ++lastNumber };
+                session = new Session { Number = ++lastNumber, StartedAt = now };
                 all.Add(hook.Session, session);
             }
             ChooseLook(session, now);
             session.LastNews = now;
             session.Folder = hook.Folder;
+            session.App = hook.App;
             FollowAgents(session, hook, now);
             // Hooks run side by side, so an older event can arrive last.
             if (hook.Order < session.Order)
@@ -129,6 +141,7 @@ namespace ClaudeMascot
                 session.WaitingTool = hook.Tool;
                 session.WaitingAgent = hook.Agent;
             }
+            FollowClock(session, mood.Value, now);
             session.Order = hook.Order;
             session.HasEnded = hook.Name == "SessionEnd";
             session.Mood = mood.Value;
@@ -172,12 +185,38 @@ namespace ClaudeMascot
                 Mood = now - session.Since <= LongestStay(session.Mood) ? session.Mood : Mood.Idle,
                 Folder = session.Folder,
                 Look = session.Look,
+                App = session.App,
+                Time = (session.StoppedAt ?? now) - session.StartedAt,
                 Agents = session.Agents.Values
                     .Where(agent => IsPresent(agent, now))
                     .OrderBy(agent => agent.Look)
-                    .Select(agent => new AgentStatus { Look = agent.Look, Work = WorkOf(agent, now), Size = SizeOf(agent, now) })
+                    .Select(agent => new AgentStatus { Look = agent.Look, Work = WorkOf(agent, now), Size = SizeOf(agent, now), Name = agent.Name, Time = (agent.DoneAt ?? now) - agent.StartedAt })
                     .ToList(),
             };
+        }
+
+        // Starts the clock with a new turn and stops it when all work has ended.
+        // While agents run, more prompts are only their news, not a new turn.
+        // Input: session before the event, mood after it, current time
+        // Output: none
+        private static void FollowClock(Session session, Mood mood, DateTime now)
+        {
+            bool isBusy = mood == Mood.Working || mood == Mood.Waiting;
+            bool wasBusy = session.Mood == Mood.Working || session.Mood == Mood.Waiting;
+            bool hasAgents = session.Agents.Values.Any(agent => IsPresent(agent, now));
+
+            if (isBusy)
+            {
+                if (!wasBusy && (session.StoppedAt != null || !hasAgents))
+                {
+                    session.StartedAt = now;
+                }
+                session.StoppedAt = null;
+            }
+            else if (!hasAgents && session.StoppedAt == null)
+            {
+                session.StoppedAt = now;
+            }
         }
 
         // Notes which agents of a session are running
@@ -209,6 +248,11 @@ namespace ClaudeMascot
                 if (!IsPresent(agent, now))
                 {
                     agent.Look = FreeLook(session.Agents.Values.Where(other => IsPresent(other, now)).Select(other => other.Look));
+                }
+                if (!agent.IsRunning)
+                {
+                    agent.StartedAt = now;
+                    agent.Name = hook.AgentType;
                 }
                 if (hook.Name != "SubagentStop")
                 {

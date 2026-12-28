@@ -18,11 +18,12 @@ namespace ClaudeMascot
         private const int MostAgentsDrawn = 4;
         private const int AgentLooks = 6;
         private const int Headphones = 3;
+        private const int SantaLook = 2;
         private const int Beret = 11;
         private const int Nightcap = 12;
         private const int StrawHat = 13;
         private const float AgentScale = 0.62f;
-        private const float AgentWidth = 68;
+        public const float AgentWidth = 68;
         private const float Ground = Height - 2;
         private const float Block = 6;
         private const float BodyWidth = 12 * Block;
@@ -78,12 +79,12 @@ namespace ClaudeMascot
         }
 
         // Draws the mascot in a cleared area of Width x Height
-        // Input: graphics, pose, time in seconds, gaze (-1 to 1 each way), look or -1 for none
+        // Input: graphics, pose, time in seconds, gaze (-1 to 1 each way), hat from HatFor
         // Output: none
         public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze, int look)
         {
             GraphicsState state = Begin(graphics, Width / 2f);
-            Stance stance = new Stance { Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open, Look = look < 0 ? -1 : AgentLooks + look % Sessions.SessionLooks };
+            Stance stance = new Stance { Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open, Look = look < 0 ? -1 : AgentLooks + look };
 
             switch (pose)
             {
@@ -168,12 +169,41 @@ namespace ClaudeMascot
             graphics.Restore(state);
         }
 
+        // Chooses the hat of a session; Santa only comes in December
+        // Input: look or -1 for none, date
+        // Output: hat for Draw
+        public static int HatFor(int look, DateTime today)
+        {
+            look = look < 0 ? -1 : look % Sessions.SessionLooks;
+            return look == SantaLook && today.Month != 12 ? StrawHat - AgentLooks : look;
+        }
+
+        // Writes a length of time in a few letters
+        // Input: time
+        // Output: text
+        public static string Describe(TimeSpan time)
+        {
+            if (time.TotalHours >= 1)
+            {
+                return string.Format("{0}h {1:00}m", (int)time.TotalHours, time.Minutes);
+            }
+            return time.Minutes > 0 ? string.Format("{0}m {1:00}s", time.Minutes, time.Seconds) : time.Seconds + "s";
+        }
+
         // Tells how much room the small agents take
         // Input: number of agents
         // Output: width
         public static int AgentsWidth(int count)
         {
             return (int)(Math.Min(count, MostAgentsDrawn) * AgentWidth);
+        }
+
+        // Chooses the agents that fit, working ones first
+        // Input: agents
+        // Output: agents from left to right
+        public static List<AgentStatus> ChooseAgents(List<AgentStatus> agents)
+        {
+            return agents.OrderBy(agent => agent.IsDone).Take(MostAgentsDrawn).OrderBy(agent => agent.Look).ToList();
         }
 
         // Draws a small copy for each agent: what it wears tells who it is, and
@@ -183,7 +213,7 @@ namespace ClaudeMascot
         public static void DrawAgents(Graphics graphics, List<AgentStatus> agents, double time)
         {
             GraphicsState state;
-            List<AgentStatus> shown = agents.OrderBy(agent => agent.IsDone).Take(MostAgentsDrawn).OrderBy(agent => agent.Look).ToList();
+            List<AgentStatus> shown = ChooseAgents(agents);
             int hidden = agents.Except(shown).Count(agent => !agent.IsDone);
 
             for (int i = 0; i < shown.Count; i++)

@@ -9,7 +9,7 @@ namespace ClaudeMascot
     // Prompts, commands and results are left out on purpose.
     internal class HookEvent
     {
-        private const int FieldCount = 7;
+        private const int FieldCount = 9;
 
         public string Name = "";
         public string Session = "";
@@ -17,6 +17,8 @@ namespace ClaudeMascot
         public string Note = "";
         public string Agent = "";
         public string Folder = "";
+        public string AgentType = "";
+        public int App;
         public long Order;
 
         // Reads the JSON that Claude Code gives to a hook
@@ -50,6 +52,7 @@ namespace ClaudeMascot
                 Tool = Read(fields, "tool_name"),
                 Note = Read(fields, "notification_type"),
                 Agent = Read(fields, "agent_id"),
+                AgentType = Read(fields, "agent_type"),
                 Folder = LastPart(Read(fields, "cwd")),
                 Order = order,
             };
@@ -62,8 +65,11 @@ namespace ClaudeMascot
         {
             string[] parts = text.Split('\t');
             long order;
+            int app;
 
-            if (parts.Length != FieldCount || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out order))
+            if (parts.Length != FieldCount
+                || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out order)
+                || !int.TryParse(parts[8], NumberStyles.None, CultureInfo.InvariantCulture, out app))
             {
                 return null;
             }
@@ -76,6 +82,8 @@ namespace ClaudeMascot
                 Note = parts[4],
                 Agent = parts[5],
                 Folder = parts[6],
+                AgentType = parts[7],
+                App = app,
             };
         }
 
@@ -84,7 +92,7 @@ namespace ClaudeMascot
         // Output: text
         public string ToText()
         {
-            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder);
+            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture));
         }
 
         // Reads one text field

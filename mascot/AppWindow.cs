@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace ClaudeMascot
+{
+    // Finds and shows the window that a Claude session runs in: the desktop app,
+    // an editor or a terminal.
+    internal static class AppWindow
+    {
+        private const int MostSteps = 12;
+
+        // Finds the closest program above this one that has a window
+        // Input: none
+        // Output: process id, 0 when there is none
+        public static int FindOwner()
+        {
+            Dictionary<int, Native.ProcessEntry> all = ListProcesses();
+            HashSet<int> withWindow = new HashSet<int>();
+            Native.ProcessEntry entry;
+            int id = Process.GetCurrentProcess().Id;
+
+            foreach (KeyValuePair<IntPtr, int> window in ListWindows())
+            {
+                withWindow.Add(window.Value);
+            }
+            for (int i = 0; i < MostSteps && all.TryGetValue(id, out entry); i++)
+            {
+                // Explorer starts everything, so it is never the answer.
+                if (string.Equals(entry.File, "explorer.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    return 0;
+                }
+                if (i > 0 && withWindow.Contains(id))
+                {
+                    return id;
+                }
+                id = entry.Parent;
+            }
+            return 0;
+        }
+
+        // Brings the window of a session to the front
+        // Input: process id, folder of the session
+        // Output: false when there is no window
+        public static bool Show(int process, string folder)
+        {
+            IntPtr best = IntPtr.Zero;
+
+            // The list starts with the window used last. An editor can have one
+            // window per folder, and then its title tells them apart.
+            foreach (KeyValuePair<IntPtr, int> window in ListWindows())
+            {
+                if (window.Value != process)
+                {
+                    continue;
+                }
+                if (folder != "" && TitleOf(window.Key).IndexOf(folder, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    best = window.Key;
+                    break;
+                }
+                if (best == IntPtr.Zero)
+                {
+                    best = window.Key;
+                }
+            }
+            if (best == IntPtr.Zero)
+            {
+                return false;
+            }
+            if (Native.IsIconic(best))
+            {
+                Native.ShowWindow(best, Native.SW_RESTORE);
+            }
+            return Native.SetForegroundWindow(best);
+        }
+
+        // Lists the visible windows with a title, front to back
+        // Input: none
+        // Output: windows with their process ids
+        private static List<KeyValuePair<IntPtr, int>> ListWindows()
+        {
+            List<KeyValuePair<IntPtr, int>> windows = new List<KeyValuePair<IntPtr, int>>();
+
+            Native.EnumWindows(delegate(IntPtr window, IntPtr data)
+            {
+                int process;
+
+                if (Native.IsWindowVisible(window) && TitleOf(window) != "")
+                {
+                    Native.GetWindowThreadProcessId(window, out process);
+                    windows.Add(new KeyValuePair<IntPtr, int>(window, process));
+                }
+                return true;
+            }, IntPtr.Zero);
+            return windows;
+        }
+
+        // Reads the title of a window
+        // Input: window
+        // Output: title
+        private static string TitleOf(IntPtr window)
+        {
+            StringBuilder title = new StringBuilder(512);
+
+            Native.GetWindowText(window, title, title.Capacity);
+            return title.ToString();
+        }
+
+        // Lists all running programs
+        // Input: none
+        // Output: programs by process id
+        private static Dictionary<int, Native.ProcessEntry> ListProcesses()
+        {
+            Dictionary<int, Native.ProcessEntry> all = new Dictionary<int, Native.ProcessEntry>();
+            Native.ProcessEntry entry = new Native.ProcessEntry { Size = Marshal.SizeOf(typeof(Native.ProcessEntry)) };
+            IntPtr snapshot = Native.CreateToolhelp32Snapshot(Native.TH32CS_SNAPPROCESS, 0);
+
+            for (bool found = Native.Process32First(snapshot, ref entry); found; found = Native.Process32Next(snapshot, ref entry))
+            {
+                all[entry.Id] = entry;
+            }
+            Native.CloseHandle(snapshot);
+            return all;
+        }
+    }
+}
