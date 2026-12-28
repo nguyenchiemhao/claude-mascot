@@ -1,6 +1,14 @@
 import { PELLET_LIFE_SECONDS } from './food.js';
 import { SPECIES, TANK } from './species.js';
-import { between, clamp, createFish, fullLength, isAdult } from './tank.js';
+import {
+  BODY_GAP,
+  between,
+  clamp,
+  createFish,
+  fullLength,
+  isAdult,
+  keepInside,
+} from './tank.js';
 
 const DRAIN_PER_HOUR = 1 / 80;
 const CRUISE = 0.2;
@@ -110,11 +118,11 @@ const breed = (tank, speciesId, hours, random) => {
       random
     );
 
-    fry.position = {
+    fry.position = keepInside({
       x: mother.position.x + between(random, -2, 2),
       y: mother.position.y + between(random, -2, 2),
       z: mother.position.z + between(random, -2, 2),
-    };
+    }, fry.length * BODY_GAP);
     tank.fish.push(fry);
   }
   mother.energy -= BREED_COST;

@@ -1,6 +1,6 @@
 import { vigor } from './life.js';
 import { SPECIES, TANK } from './species.js';
-import { between, clamp, headingOf } from './tank.js';
+import { BODY_GAP, between, clamp, headingOf, keepInside } from './tank.js';
 
 const TAU = 2 * Math.PI;
 const CRUISE_SHARE = 0.25;
@@ -211,18 +211,6 @@ const swimSpeed = (fish, wanted, seconds) => {
   );
 };
 
-// Keeps the body inside the glass
-// Input: fish
-// Output: none
-const keepInside = (fish) => {
-  const gap = fish.length * 0.3;
-  const { position } = fish;
-
-  position.x = clamp(position.x, gap - TANK.halfWidth, TANK.halfWidth - gap);
-  position.y = clamp(position.y, gap, TANK.height - gap);
-  position.z = clamp(position.z, gap - TANK.halfDepth, TANK.halfDepth - gap);
-};
-
 // Moves one living fish
 // Input: fish, living (fish array), tank, seconds, night, random
 // Output: none
@@ -252,8 +240,10 @@ const moveFish = (fish, living, tank, seconds, night, random) => {
     fish.wander = Math.atan2(heading.z / 0.4, heading.x);
   }
   fish.velocity = add(NOWHERE, heading, speed);
-  fish.position = add(fish.position, fish.velocity, seconds);
-  keepInside(fish);
+  fish.position = keepInside(
+    add(fish.position, fish.velocity, seconds),
+    fish.length * BODY_GAP
+  );
 };
 
 // Floats a dead fish to the surface

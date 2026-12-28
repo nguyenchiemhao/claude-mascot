@@ -1,5 +1,8 @@
 import { SPECIES, TANK } from './species.js';
 
+// Share of its length that a fish keeps from the glass
+export const BODY_GAP = 0.3;
+
 const ADULT_RATIO = 0.8;
 const TRAIT_MIN = 0.85;
 const TRAIT_MAX = 1.15;
@@ -13,6 +16,15 @@ export const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 // Input: random (function), min, max (numbers)
 // Output: number
 export const between = (random, min, max) => min + (max - min) * random();
+
+// Limits a position to the inside of the glass
+// Input: position { x, y, z }, gap (cm to keep from every side)
+// Output: new position
+export const keepInside = ({ x, y, z }, gap) => ({
+  x: clamp(x, gap - TANK.halfWidth, TANK.halfWidth - gap),
+  y: clamp(y, gap, TANK.height - gap),
+  z: clamp(z, gap - TANK.halfDepth, TANK.halfDepth - gap),
+});
 
 // Picks a trait near 1, or near the parents' mean when there are parents
 // Input: name (string), parents (fish array or undefined), random (function)

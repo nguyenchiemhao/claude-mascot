@@ -94,6 +94,27 @@ test('a fed pair breeds 2 to 4 fry, then the female waits 72 hours', () => {
   assert.strictEqual(livingOf(tank, 'tetra').length, 2 + brood);
 });
 
+test('fry born in a corner are inside the glass', () => {
+  const corner = { x: TANK.halfWidth - 1, y: 1, z: TANK.halfDepth - 1 };
+
+  for (let seed = 1; seed <= 10; seed += 1) {
+    const random = seededRandom(seed);
+    const tank = tankWith(random, [
+      ['tetra', { sex: 'f' }],
+      ['tetra', { sex: 'm' }],
+    ]);
+
+    tank.fish[0].position = corner;
+    live(tank, 100, random, 0.9);
+    assert.ok(tank.fish.length > 2);
+    for (const { position: p } of tank.fish) {
+      assert.ok(Math.abs(p.x) <= TANK.halfWidth);
+      assert.ok(p.y >= 0 && p.y <= TANK.height);
+      assert.ok(Math.abs(p.z) <= TANK.halfDepth);
+    }
+  }
+});
+
 test('a hungry pair does not breed', () => {
   const random = seededRandom(6);
   const tank = tankWith(random, [
