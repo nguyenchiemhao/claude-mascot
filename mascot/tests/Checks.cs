@@ -43,6 +43,7 @@ namespace ClaudeMascot
             CheckList();
             CheckFocus();
             CheckLinks();
+            CheckClaudeApps();
             CheckHandback();
             CheckSky();
             CheckCloudOverSun();
@@ -299,6 +300,29 @@ namespace ClaudeMascot
             list = sessions.List(Start.AddSeconds(60), (app, since) => true);
             Equal("list", "Waiting Working Idle", string.Join(" ", list.Select(status => status.Mood)));
             Equal("closed windows are not listed", 0, sessions.List(Start.AddSeconds(60), (app, since) => false).Count);
+        }
+
+        // Chooses the app that a click on the idle mascot opens
+        // Input: none
+        // Output: none
+        private static void CheckClaudeApps()
+        {
+            Func<ClaudeApp, bool> all = app => true;
+            Func<ClaudeApp, bool> none = app => false;
+            Func<ClaudeApp, bool> onlyEditor = app => app.File == "Code.exe";
+            Func<string[], Func<ClaudeApp, bool>, string> choose = (open, isInstalled) =>
+            {
+                ClaudeApp app = ClaudeApp.Choose(open, isInstalled);
+
+                return app == null ? "" : app.Link;
+            };
+
+            Equal("the app used last", "vscode://anthropic.claude-code/open", choose(new[] { "chrome.exe", "code.exe", "Claude.exe" }, all));
+            Equal("another editor", "cursor://anthropic.claude-code/open", choose(new[] { "Cursor.exe" }, all));
+            Equal("editor without the extension", "", choose(new[] { "Code.exe" }, none));
+            Equal("nothing open starts the desktop app", "claude://claude.ai/new", choose(new[] { "chrome.exe" }, all));
+            Equal("nothing open and no desktop app", "vscode://anthropic.claude-code/open", choose(new string[0], onlyEditor));
+            Equal("no app at all", "", choose(new string[0], none));
         }
 
         // Builds the link that opens exactly one session, from trusted parts only

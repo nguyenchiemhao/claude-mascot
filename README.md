@@ -58,8 +58,12 @@ doing on this PC.
   the turn has taken. On a small one it shows the kind of agent and its time.
 - A rest lasts 60 to 100 seconds, then comes another one. A click ends it sooner.
 - Click a mascot, or one of its agents, to open its session: the desktop app and
-  VS Code show the session itself, a terminal only comes to the front. The idle
-  mascot says "Hi!". Drag it along the taskbar.
+  VS Code show the session itself, a terminal only comes to the front. Drag it
+  along the taskbar.
+- Click the idle mascot to open Claude: the desktop app, or a new Claude tab in VS Code,
+  Cursor, Windsurf or VSCodium with the Claude Code extension. The one you used last
+  comes to the front; when none is open, one is started. Without any of them the
+  mascot says "Hi!". The same happens when the window of a session is gone.
 - In VS Code the session opens only if the folder name in the window title, or a
   single open window, tells which window is right. Otherwise only a window is shown.
   The first time, VS Code may ask whether the extension may open the link.

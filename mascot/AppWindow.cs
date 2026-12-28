@@ -89,9 +89,37 @@ namespace ClaudeMascot
             {
                 return isShown;
             }
+            return Start(status.Link) || isShown;
+        }
+
+        // Opens Claude in the app used last, or starts an app that has it
+        // Input: none
+        // Output: false when there is no such app
+        public static bool OpenClaude()
+        {
+            Dictionary<int, Native.ProcessEntry> all = ListProcesses();
+            List<int> open = ListWindows().Select(window => window.Value).Where(all.ContainsKey).ToList();
+            ClaudeApp app = ClaudeApp.Choose(open.Select(id => all[id].File), item => item.IsInstalled());
+            bool isRight;
+            bool isShown;
+
+            if (app == null)
+            {
+                return false;
+            }
+            isShown = Show(open.Find(id => app.IsFile(all[id].File)), "", out isRight);
+            // The window of the desktop app is Claude already; a link would leave the open chat.
+            return (isShown && !app.IsEditor) || Start(app.Link) || isShown;
+        }
+
+        // Opens a link in its app
+        // Input: link
+        // Output: false when Windows cannot open it
+        private static bool Start(string link)
+        {
             try
             {
-                using (Process.Start(status.Link))
+                using (Process.Start(link))
                 {
                     return true;
                 }
@@ -99,7 +127,7 @@ namespace ClaudeMascot
             catch (Win32Exception error)
             {
                 Log.Write(error.ToString());
-                return isShown;
+                return false;
             }
         }
 

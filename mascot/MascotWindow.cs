@@ -236,8 +236,9 @@ namespace ClaudeMascot
             }
         }
 
-        // Ends a drag. A click on a mascot or its agents opens their session; the
-        // idle mascot only greets, and the cat likes it.
+        // Ends a drag. A click on a mascot or its agents opens their session,
+        // or Claude when there is none; without an app for it the mascot only greets.
+        // The cat likes a click.
         // Input: event
         // Output: none
         protected override void OnMouseUp(MouseEventArgs e)
@@ -265,7 +266,7 @@ namespace ClaudeMascot
             else
             {
                 status = FindUnderMouse(out agent, out middle);
-                if (status != null && AppWindow.Open(status))
+                if (status != null && (AppWindow.Open(status) || AppWindow.OpenClaude()))
                 {
                     return;
                 }
