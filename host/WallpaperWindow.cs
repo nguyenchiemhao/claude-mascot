@@ -14,6 +14,7 @@ namespace FishDesk
         private const string Origin = "https://fishdesk.example/";
         private readonly string contentFolder;
         private readonly WebView2 view = new WebView2();
+        private bool covered;
 
         // True when the window belongs behind the desktop icons
         public bool IsWallpaper { get; private set; }
@@ -74,6 +75,7 @@ namespace FishDesk
             core.NewWindowRequested += (sender, e) => e.Handled = true;
             core.NavigationStarting += (sender, e) => e.Cancel = !e.Uri.StartsWith(Origin, StringComparison.OrdinalIgnoreCase);
             core.ProcessFailed += OnProcessFailed;
+            core.NavigationCompleted += delegate { SendCovered(); };
             core.SetVirtualHostNameToFolderMapping(new Uri(Origin).Host, contentFolder, CoreWebView2HostResourceAccessKind.DenyCors);
             core.Navigate(Origin + "index.html");
         }
@@ -109,6 +111,26 @@ namespace FishDesk
             view.Visible = !paused;
         }
 
+        // Stops drawing while the tank lives on behind a maximized window
+        // Input: covered
+        // Output: none
+        public void SetCovered(bool covered)
+        {
+            this.covered = covered;
+            SendCovered();
+        }
+
+        // Tells the page whether it is covered
+        // Input: none
+        // Output: none
+        private void SendCovered()
+        {
+            if (view.CoreWebView2 != null)
+            {
+                view.CoreWebView2.PostWebMessageAsJson("{\"type\":\"covered\",\"value\":" + (covered ? "true" : "false") + "}");
+            }
+        }
+
         // Reports crashes that leave the page unusable
         // Input: sender, event
         // Output: none
@@ -117,7 +139,7 @@ namespace FishDesk
             bool isFatal = e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited || e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited;
 
             Log.Write("WebView2 process failed: " + e.ProcessFailedKind);
-            if (isFatal && Crashed != null)
+            if (isFatal && Crashed != null && IsHandleCreated)
             {
                 // Leave the event first: the window cannot be closed inside it.
                 BeginInvoke(Crashed);

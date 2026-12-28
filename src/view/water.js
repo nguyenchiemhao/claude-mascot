@@ -1,3 +1,8 @@
+// Seconds after which every water motion is back at its start. All speeds are
+// multiples of 0.00125, so shader time can restart there without a jump.
+// Without a restart, 32-bit shader time makes motion jerky after a few days.
+export const WATER_PERIOD = (2 * Math.PI) / 0.00125;
+
 // Uniforms shared by everything that is lit through the moving water surface
 export const waterUniforms = {
   uTime: { value: 0 },

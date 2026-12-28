@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TANK } from '../sim/species.js';
 import { between } from '../sim/tank.js';
-import { addCaustics, waterUniforms } from './water.js';
+import { addCaustics, WATER_PERIOD, waterUniforms } from './water.js';
 
 const PLANTS = 40;
 const BUBBLES = 36;
@@ -350,7 +350,7 @@ export const createEnvironment = (scene) => {
 
   return {
     update: (seconds, night) => {
-      waterUniforms.uTime.value = seconds;
+      waterUniforms.uTime.value = seconds % WATER_PERIOD;
       waterUniforms.uDaylight.value = 1 - night;
       colours.uHaze.value.lerpColors(DAY.haze, NIGHT.haze, night);
       colours.uGlow.value.lerpColors(DAY.glow, NIGHT.glow, night);

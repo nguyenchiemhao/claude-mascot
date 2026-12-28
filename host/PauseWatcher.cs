@@ -5,14 +5,17 @@ using Microsoft.Win32;
 
 namespace FishDesk
 {
-    // Reports when the tank cannot be seen: full-screen app or locked PC.
+    // Reports when the tank should pause (full-screen app or locked PC) and when
+    // it is only covered by a maximized window.
     internal class PauseWatcher : IDisposable
     {
         private readonly Timer timer = new Timer { Interval = 1000 };
         private bool locked;
         private bool paused;
+        private bool covered;
 
         public event Action<bool> Changed;
+        public event Action<bool> CoveredChanged;
 
         // Starts watching
         // Input: none
@@ -49,28 +52,65 @@ namespace FishDesk
             Update();
         }
 
-        // Raises Changed when the state differs from the last one
+        // Raises the events for states that differ from the last ones
         // Input: none
         // Output: none
         private void Update()
         {
-            bool now = locked || IsCovered();
+            bool nowPaused = locked || IsFullScreen();
+            bool nowCovered = IsCovered();
 
-            if (now == paused)
+            if (nowPaused != paused)
             {
-                return;
+                paused = nowPaused;
+                if (Changed != null)
+                {
+                    Changed(paused);
+                }
             }
-            paused = now;
-            if (Changed != null)
+            if (nowCovered != covered)
             {
-                Changed(paused);
+                covered = nowCovered;
+                if (CoveredChanged != null)
+                {
+                    CoveredChanged(covered);
+                }
             }
+        }
+
+        // Tells whether a maximized window hides the primary monitor
+        // Input: none
+        // Output: boolean
+        private static bool IsCovered()
+        {
+            Rectangle screen = Screen.PrimaryScreen.Bounds;
+            bool found = false;
+
+            if (Native.IsDesktop(Native.GetForegroundWindow()))
+            {
+                return false;
+            }
+            Native.EnumWindows(delegate(IntPtr window, IntPtr data)
+            {
+                Native.Rect rect;
+                int cloaked;
+
+                if (!Native.IsWindowVisible(window) || !Native.IsZoomed(window) || !Native.GetWindowRect(window, out rect))
+                {
+                    return true;
+                }
+                // Windows on other virtual desktops are cloaked.
+                Native.DwmGetWindowAttribute(window, Native.DWMWA_CLOAKED, out cloaked, sizeof(int));
+                found = cloaked == 0 && screen.Contains((rect.Left + rect.Right) / 2, (rect.Top + rect.Bottom) / 2);
+                return !found;
+            }, IntPtr.Zero);
+            return found;
         }
 
         // Tells whether the active window fills the primary monitor
         // Input: none
         // Output: boolean
-        private static bool IsCovered()
+        private static bool IsFullScreen()
         {
             IntPtr window = Native.GetForegroundWindow();
             Native.Rect rect;

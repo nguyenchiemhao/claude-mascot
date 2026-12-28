@@ -29,15 +29,27 @@ Click an empty part of the desktop to feed the fish. The fish icon in the
 notification area has "Start with Windows" and "Exit".
 
 The tank covers the primary monitor only. It pauses while a full-screen app
-covers that monitor or the PC is locked. Problems are logged to
+covers that monitor or the PC is locked. Behind a maximized window the fish live
+on, but nothing is drawn. Problems are logged to
 `%LOCALAPPDATA%\FishDesk\log.txt`.
+
+## How much to feed
+
+One click drops 5 pellets. In simulated runs of 45 days no fish starved with:
+
+- 5 to 6 clicks a day when the PC is on about 8 hours a day
+- 8 clicks a day when the PC is always on
+
+With only 2 clicks a day about one fish a day starves. Uneaten food disappears
+after two minutes and does no harm.
 
 ## Good to know
 
 - An unfed fish starves after about 72 hours of running time. Time while the
   tank is off or paused counts for at most 12 hours per break and never kills a
   fish by hunger.
-- The browser tank and the wallpaper tank are saved separately.
+- The browser tank and the wallpaper tank are saved separately. Keep the page
+  open in one browser tab only, because two tabs overwrite each other's save.
 - The app sits behind the icons with an undocumented Windows technique. If an
   update breaks it, the app offers a normal window instead.
 

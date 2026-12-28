@@ -13,6 +13,7 @@ namespace FishDesk
         public const int WS_POPUP = unchecked((int)0x80000000);
         public const int WS_EX_LAYERED = 0x00080000;
         public const int WS_EX_TRANSPARENT = 0x00000020;
+        public const int DWMWA_CLOAKED = 14;
         public const uint LWA_ALPHA = 0x2;
         public const uint SWP_NOACTIVATE = 0x0010;
         public const uint SWP_SHOWWINDOW = 0x0040;
@@ -112,6 +113,15 @@ namespace FishDesk
 
         [DllImport("user32.dll")]
         public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsZoomed(IntPtr window);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
         [DllImport("oleacc.dll")]
         public static extern int AccessibleObjectFromPoint(Point point, [MarshalAs(UnmanagedType.Interface)] out Accessibility.IAccessible item, out object child);

@@ -24,6 +24,8 @@ namespace FishDesk
         private WallpaperWindow window;
         private DateTime lastCrash = DateTime.MinValue;
         private bool paused;
+        private bool covered;
+        private int lastTurn;
 
         // Creates the tray icon and opens the tank
         // Input: none
@@ -48,9 +50,18 @@ namespace FishDesk
                     window.SetPaused(value);
                 }
             };
+            pauses.CoveredChanged += delegate(bool value)
+            {
+                covered = value;
+                if (window != null)
+                {
+                    window.SetCovered(value);
+                }
+            };
             SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
             CreateTray();
-            OpenTank(0);
+            // Wait for the message loop: Application.Exit does nothing before it runs.
+            BeginInvoke(new Action(() => OpenTank(0)));
         }
 
         // Never shows this window
@@ -96,6 +107,7 @@ namespace FishDesk
             {
                 SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
                 pauses.Dispose();
+                lastTurn++;
                 CloseTank();
                 tray.Visible = false;
                 tray.Dispose();
@@ -165,19 +177,32 @@ namespace FishDesk
             }
         }
 
-        // Opens the tank behind the icons, or in a normal window if that fails
+        // Opens the tank behind the icons, or in a normal window if that fails.
+        // A later call replaces an earlier one that is still opening.
         // Input: delay in ms
         // Output: none
         private async void OpenTank(int delay)
         {
-            WallpaperWindow opened;
+            int turn = ++lastTurn;
+            WallpaperWindow opened = null;
 
+            CloseTank();
             try
             {
-                CloseTank();
                 await Task.Delay(delay);
-                CloseTank();
-                opened = await CreateWindowAsync();
+                if (turn != lastTurn)
+                {
+                    return;
+                }
+                opened = await CreateWindowAsync(turn);
+                if (turn != lastTurn)
+                {
+                    if (opened != null)
+                    {
+                        opened.Dispose();
+                    }
+                    return;
+                }
                 if (opened == null)
                 {
                     Application.Exit();
@@ -186,27 +211,30 @@ namespace FishDesk
                 opened.Crashed += OnCrashed;
                 window = opened;
                 await opened.StartAsync();
-                opened.SetPaused(paused);
-            }
-            catch (WebView2RuntimeNotFoundException)
-            {
-                Fail("Fish Desk needs the Microsoft Edge WebView2 Runtime, which is not installed.");
-            }
-            catch (ObjectDisposedException)
-            {
-                Log.Write("The tank was closed while it was opening");
+                if (turn == lastTurn)
+                {
+                    opened.SetPaused(paused);
+                    opened.SetCovered(covered);
+                }
             }
             catch (Exception error)
             {
                 Log.Write(error.ToString());
-                Fail("Fish Desk could not start: " + error.Message);
+                if (turn != lastTurn)
+                {
+                    // Closing a tank that is still opening makes it throw.
+                    return;
+                }
+                Fail(error is WebView2RuntimeNotFoundException
+                    ? "Fish Desk needs the Microsoft Edge WebView2 Runtime, which is not installed."
+                    : "Fish Desk could not start: " + error.Message);
             }
         }
 
         // Creates the wallpaper window; the desktop may not be ready at sign-in
-        // Input: none
-        // Output: window, or null when the user does not want a normal window
-        private async Task<WallpaperWindow> CreateWindowAsync()
+        // Input: turn of the OpenTank call
+        // Output: window, or null when it was replaced or the user declined
+        private async Task<WallpaperWindow> CreateWindowAsync(int turn)
         {
             WallpaperWindow created;
             DialogResult answer;
@@ -221,6 +249,10 @@ namespace FishDesk
                 }
                 created.Dispose();
                 await Task.Delay(1000);
+                if (turn != lastTurn)
+                {
+                    return null;
+                }
             }
 
             Log.Write("Could not attach behind the desktop icons");

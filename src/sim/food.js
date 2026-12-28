@@ -12,6 +12,7 @@ const DRIFT_SPEED = 0.8;
 const SAND_LEVEL = 0.3;
 const HUNGRY_ENERGY = 0.85;
 const FULL_ENERGY = 0.95;
+const PELLET_ENERGY = 0.3;
 const BITE_DISTANCE = 1.5;
 
 // Keeps a pellet away from the glass
@@ -81,7 +82,7 @@ const eat = (tank, fish) => {
 
   if (index < 0) return;
   tank.pellets.splice(index, 1);
-  fish.energy = Math.min(1, fish.energy + Math.min(0.5, 1.35 / fish.length));
+  fish.energy = Math.min(1, fish.energy + PELLET_ENERGY);
 };
 
 // Sinks, dissolves and serves the food

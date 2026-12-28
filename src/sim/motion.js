@@ -54,15 +54,15 @@ const wallPush = (position, velocity, min, max, margin) => {
 };
 
 // Steers away from glass, sand and surface
-// Input: fish, chasing (boolean, lets it feed at the glass and sand)
+// Input: fish
 // Output: vector
-const avoidGlass = (fish, chasing) => {
+const avoidGlass = (fish) => {
   const { position: p, velocity: v } = fish;
-  const margin = (8 + fish.length * 0.6) * (chasing ? 0.2 : 1);
+  const margin = 8 + fish.length * 0.6;
 
   return {
     x: wallPush(p.x, v.x, -TANK.halfWidth, TANK.halfWidth, margin),
-    y: chasing ? 0 : wallPush(p.y, v.y, 0, TANK.height, margin * 0.7),
+    y: wallPush(p.y, v.y, 0, TANK.height, margin * 0.7),
     z: wallPush(p.z, v.z, -TANK.halfDepth, TANK.halfDepth, margin * 0.7),
   };
 };
@@ -211,32 +211,59 @@ const swimSpeed = (fish, wanted, seconds) => {
   );
 };
 
+// Decides how to take a pellet with the mouth, which is ahead of the body
+// Input: fish, food { pellet, distance }
+// Output: { direction (vector), speed (cm/s), isLeaving (boolean) }
+const approachFood = (fish, { pellet, distance }) => {
+  const toPellet = minus(pellet, fish.position);
+  const heading = headingOf(fish);
+  const reach = fish.length / 2;
+  const flat = Math.hypot(toPellet.x, toPellet.z);
+  const facing =
+    (toPellet.x * heading.x + toPellet.z * heading.z) /
+    Math.max(0.01, flat * Math.hypot(heading.x, heading.z));
+
+  // The mouth cannot reach a pellet under the body, so swim clear of it first.
+  if (distance < reach - 1) {
+    return {
+      direction: { x: heading.x, y: 0, z: heading.z },
+      speed: 6,
+      isLeaving: true,
+    };
+  }
+  return {
+    direction: toPellet,
+    speed: (3 + 1.2 * (distance - reach + 1)) * (facing > 0.7 ? 1 : 0.4),
+    isLeaving: false,
+  };
+};
+
 // Moves one living fish
 // Input: fish, living (fish array), tank, seconds, night, random
 // Output: none
 const moveFish = (fish, living, tank, seconds, night, random) => {
   const { maxSpeed } = SPECIES[fish.species];
   const food = senseFood(fish, tank.pellets);
-  const glass = avoidGlass(fish, food !== null);
   const course = wander(fish, seconds, night, random);
-  const forces = [glass, avoidNeighbours(fish, living)];
+  const crowd = avoidNeighbours(fish, living);
+  const glass = avoidGlass(fish);
+  let forces = [glass, crowd, joinSchool(fish, living), course];
   let wanted = maxSpeed * CRUISE_SHARE * (1 - (1 - NIGHT_SPEED) * night);
   let speed;
   let heading;
 
   if (food) {
-    forces.push(minus(food.pellet, fish.position));
-    // Slow down close to the food, or the turning circle misses it.
-    wanted = Math.min(maxSpeed * CHASE_SHARE, 3 + food.distance * 1.2);
-    wanted *= 1 - 0.3 * night;
-  } else {
-    forces.push(joinSchool(fish, living), course);
+    const { direction, speed: near, isLeaving } = approachFood(fish, food);
+
+    // Pellets lie within reach, so the glass only matters when leaving one.
+    forces = [isLeaving ? { ...glass, y: 0 } : NOWHERE, crowd, direction];
+    wanted = Math.min(maxSpeed * CHASE_SHARE, near) * (1 - 0.3 * night);
   }
 
   wanted *= vigor(fish) * fish.pace;
   heading = turn(fish, combine(forces), food ? 1 : CRUISE_AGILITY, seconds);
   speed = swimSpeed(fish, wanted, seconds);
-  if (size(glass) > 0.2) {
+  if (!food && size(glass) > 0.2) {
     fish.wander = Math.atan2(heading.z / 0.4, heading.x);
   }
   fish.velocity = add(NOWHERE, heading, speed);

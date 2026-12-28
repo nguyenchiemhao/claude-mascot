@@ -114,34 +114,57 @@ export const saveTank = (storage, tank, nowMs) => {
   }
 };
 
+// Gets the browser storage, which may refuse even to be looked at
+// Input: open (function that returns localStorage)
+// Output: storage, or a stand-in that reports the refusal when it is read
+export const openStorage = (open) => {
+  try {
+    return open();
+  } catch (error) {
+    return {
+      getItem: () => {
+        throw error;
+      },
+    };
+  }
+};
+
 // Loads the tank, or starts a new one and keeps an unusable save as a backup
-// Input: storage (localStorage), nowMs, random
-// Output: { tank, gapSeconds }
+// Input: storage (from openStorage), nowMs, random
+// Output: { tank, gapSeconds, canSave }; canSave is false when saving would
+//   destroy an old save that is not backed up
 export const loadTank = (storage, nowMs, random) => {
   let text = null;
+  let canSave = true;
 
   try {
     text = storage.getItem(KEY);
     if (text !== null) {
       const { savedAt, tank } = parseSave(text);
 
-      return { tank, gapSeconds: Math.max(0, (nowMs - savedAt) / 1000) };
+      return {
+        tank,
+        gapSeconds: Math.max(0, (nowMs - savedAt) / 1000),
+        canSave,
+      };
     }
   } catch (error) {
     console.error('Could not load the tank, starting a new one', error);
-    backUp(storage, text);
+    canSave = backUp(storage, text);
   }
-  return { tank: createTank(random), gapSeconds: 0 };
+  return { tank: createTank(random), gapSeconds: 0, canSave };
 };
 
 // Keeps an unusable save under the backup key
-// Input: storage, text (string, or null when nothing was read)
-// Output: none
+// Input: storage, text (string, or null when nothing could be read)
+// Output: true when the save is safe under the backup key
 const backUp = (storage, text) => {
-  if (text === null) return;
+  if (text === null) return false;
   try {
     storage.setItem(BACKUP_KEY, text);
+    return true;
   } catch (error) {
     console.error('Could not back up the old tank', error);
+    return false;
   }
 };

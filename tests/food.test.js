@@ -133,3 +133,36 @@ test('energy from food never passes 1', () => {
   run(tank, 15, random, () => tank.pellets.length === 0);
   assert.strictEqual(tank.fish[0].energy, 1);
 });
+
+test('a lone adult angelfish eats most of a pinch, even in a corner', () => {
+  const spots = [
+    { x: 0, z: 0 },
+    { x: 49, z: 15 },
+    { x: -49, z: -15 },
+  ];
+
+  for (const spot of spots) {
+    for (let seed = 1; seed <= 8; seed += 1) {
+      const random = seededRandom(seed);
+      const start = { x: spot.x * 0.6, y: 25, z: spot.z * 0.5 };
+      const tank = tankAt(random, 'angelfish', [0.5], start);
+
+      tank.pellets = [-3, -1.5, 0, 1.5, 3].map((offset, i) => ({
+        id: 90 + i,
+        x: Math.max(-49.5, Math.min(49.5, spot.x + offset)),
+        y: 35 + i,
+        z: spot.z,
+        ageSeconds: 0,
+      }));
+      // Keep it hungry, so only its skill decides how much it eats.
+      run(tank, 110, random, () => {
+        tank.fish[0].energy = 0.5;
+        return tank.pellets.length === 0;
+      });
+      assert.ok(
+        tank.pellets.length <= 1,
+        `spot ${spot.x} seed ${seed}: ${tank.pellets.length} left`
+      );
+    }
+  }
+});

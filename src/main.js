@@ -1,7 +1,7 @@
 import { dropFood, stepFood } from './sim/food.js';
 import { advanceLife, catchUp } from './sim/life.js';
 import { nightLevel, stepMotion } from './sim/motion.js';
-import { loadTank, saveTank } from './storage.js';
+import { loadTank, openStorage, saveTank } from './storage.js';
 import { createScene } from './view/scene.js';
 
 const MAX_STEP_SECONDS = 1 / 30;
@@ -11,11 +11,13 @@ const SAVE_MS = 10000;
 
 const canvas = document.querySelector('#tank');
 const debug = new URLSearchParams(location.search).has('debug');
-const state = { tank: null, night: null };
+const state = { tank: null, night: null, covered: false };
+const storage = openStorage(() => localStorage);
 
 let view;
 let lastTime;
 let lastFrame = 0;
+let canSave = false;
 
 // Gives how dark it is now
 // Input: none
@@ -57,13 +59,14 @@ const drawFrame = (time) => {
   if (time - lastFrame < FRAME_MS - 4) return;
   lastFrame = time;
   advance(night);
-  view.render(state.tank, time / 1000, night);
+  // The tank lives on behind a maximized window, but nobody sees it.
+  if (!state.covered) view.render(state.tank, time / 1000, night);
 };
 
 // Saves the tank as of its last simulated moment
 // Input: none
 // Output: none
-const save = () => saveTank(localStorage, state.tank, lastTime);
+const save = () => canSave && saveTank(storage, state.tank, lastTime);
 
 // Drops food where the user clicked
 // Input: u, v (0 to 1 from the top left corner)
@@ -74,10 +77,11 @@ const feedAt = (u, v) => {
 };
 
 // Handles a message from the wallpaper app
-// Input: event with data { type, x, y }
+// Input: event with data { type: 'feed', x, y } or { type: 'covered', value }
 // Output: none
 const handleHostMessage = ({ data }) => {
-  if (data && data.type === 'feed') feedAt(data.x, data.y);
+  if (data?.type === 'feed') feedAt(data.x, data.y);
+  if (data?.type === 'covered') state.covered = data.value === true;
 };
 
 // Connects clicks, host messages, resizing and saving
@@ -111,8 +115,9 @@ const start = () => {
     document.querySelector('#message').hidden = false;
     return;
   }
-  loaded = loadTank(localStorage, now, Math.random);
+  loaded = loadTank(storage, now, Math.random);
   state.tank = loaded.tank;
+  canSave = loaded.canSave;
   lastTime = now;
   catchUp(state.tank, loaded.gapSeconds, Math.random);
   if (debug) window.fishDesk = state;

@@ -3,7 +3,7 @@ import { dropFood, stepFood } from '../src/sim/food.js';
 import { advanceLife } from '../src/sim/life.js';
 import { stepMotion } from '../src/sim/motion.js';
 import { between, createTank } from '../src/sim/tank.js';
-import { loadTank, saveTank } from '../src/storage.js';
+import { loadTank, openStorage, saveTank } from '../src/storage.js';
 import { seededRandom, test } from './helpers.js';
 
 const KEY = 'fish-desk.tank';
@@ -143,4 +143,35 @@ test('blocked or full storage never throws', () => {
   assert.strictEqual(saved, false);
   assert.strictEqual(loaded.tank.fish.length, 13);
   assert.strictEqual(errors, 2);
+});
+
+test('storage that cannot even be reached still gives a tank', () => {
+  let loaded;
+
+  const errors = countErrors(() => {
+    const storage = openStorage(() => {
+      throw new Error('SecurityError');
+    });
+    loaded = loadTank(storage, 1, seededRandom(8));
+  });
+  assert.strictEqual(loaded.tank.fish.length, 13);
+  assert.strictEqual(loaded.canSave, false);
+  assert.strictEqual(errors, 1);
+});
+
+test('a save that could not be read or backed up is not overwritten', () => {
+  const full = memoryStorage({ [KEY]: 'broken' });
+  const good = memoryStorage({ [KEY]: 'broken' });
+
+  full.setItem = () => {
+    throw new Error('full');
+  };
+  countErrors(() => {
+    assert.strictEqual(loadTank(full, 1, seededRandom(9)).canSave, false);
+    assert.strictEqual(loadTank(good, 1, seededRandom(9)).canSave, true);
+  });
+  assert.strictEqual(
+    loadTank(memoryStorage(), 1, seededRandom(9)).canSave,
+    true
+  );
 });
