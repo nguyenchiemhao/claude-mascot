@@ -27,11 +27,12 @@ doing on this PC.
   searching, a keyboard for commands and other tools, paper and pencil for
   writing files, three dots for thinking.
 - A finished agent drinks tea for 7 seconds, waves goodbye for 3, and leaves.
-- While Claude waits, a bubble shows its question, or the tool that needs permission.
-  After a turn it says "my-app, done in 12m 05s". If the next-step box of the desktop
-  app asks something, the bubble shows that for a minute, and a blue "?" stays until
-  your next prompt, for half an hour at most. Several bubbles take turns. In the focus
-  mode they only show under the mouse.
+- When Claude starts to wait, a bubble shows its question, or the tool that needs
+  permission. After a turn it says "my-app, done in 12m 05s", and then what the
+  next-step box of the desktop app asks. Each text leaves after 10 seconds; the red "!"
+  stays until you answer, a blue "?" until your next prompt, for half an hour at most.
+  Rest the mouse on the mascot to read the question again. Several bubbles take turns.
+  In the focus mode they only show under the mouse.
 - After a minute with nothing to do, a cat may drop in: it plays with a blossom, a
   butterfly, a leaf or a snow crystal, takes a nap and leaves. It comes every 4 minutes.
 - Rest the mouse on a mascot to see the folder, the number of agents and how long

@@ -374,7 +374,10 @@ namespace ClaudeMascot
 
             sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
             sessions.Apply(asked, Start);
-            Equal("shows the question", "app: Which colour?", Current(sessions, Start.AddMinutes(5)).News);
+            Equal("shows the question", "app: Which colour?", Current(sessions, Start.AddSeconds(9)).News);
+            Equal("only for ten seconds", "", Current(sessions, Start.AddSeconds(11)).News);
+            Equal("keeps the question for the mouse", "Which colour?", Current(sessions, Start.AddMinutes(5)).Question);
+            Equal("goes on waving", Mood.Waiting, Current(sessions, Start.AddMinutes(5)).Mood);
             Equal("does not save the question", false, sessions.ToText().Contains("colour"));
             sessions.Apply(Create("PostToolUse", "AskUserQuestion", "", "", "s", 3), Start.AddMinutes(6));
             Equal("answered", "", Current(sessions, Start.AddMinutes(6)).Question);
@@ -386,7 +389,9 @@ namespace ClaudeMascot
             sessions.Apply(Create("Stop", "", "", "", "s", 7), end);
             Equal("says what is done", "app, done in 12m 00s", Current(sessions, end.AddSeconds(2)).News);
             Equal("then asks what is next", "app: Push it?", Current(sessions, end.AddSeconds(20)).News);
-            Equal("stays quiet later", "", Current(sessions, end.AddMinutes(2)).News);
+            Equal("the label leaves before the party ends", "", Current(sessions, end.AddSeconds(12)).News);
+            Equal("asks for ten seconds", "app: Push it?", Current(sessions, end.AddSeconds(24)).News);
+            Equal("stays quiet later", "", Current(sessions, end.AddSeconds(26)).News);
             Equal("but still knows the question", "Push it?", Current(sessions, end.AddMinutes(2)).Question);
             Equal("gives up after half an hour", "", Current(sessions, end.AddMinutes(31)).Question);
             sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 8), end.AddMinutes(3));

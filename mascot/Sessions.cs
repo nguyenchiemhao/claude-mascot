@@ -73,19 +73,23 @@ namespace ClaudeMascot
         // What Claude wants to know from the user, empty when it wants nothing
         public string Question = "";
 
-        // True while the question is new enough to show it unasked
-        public bool IsQuestionNew = false;
+        // True while the news is fresh enough to show it unasked
+        public bool IsNew = false;
 
         // What the mascot says on its own, empty for nothing
         public string News
         {
             get
             {
-                if (Folder != "" && Mood == Mood.Done && RunningAgents == 0)
+                if (!IsNew || Folder == "")
                 {
-                    return Folder + ", done in " + MascotArt.Describe(Time);
+                    return "";
                 }
-                return IsQuestionNew && Mood != Mood.Done ? Folder + ": " + Question : "";
+                if (Mood == Mood.Done)
+                {
+                    return RunningAgents == 0 ? Folder + ", done in " + MascotArt.Describe(Time) : "";
+                }
+                return Question != "" ? Folder + ": " + Question : "";
             }
         }
 
@@ -102,7 +106,7 @@ namespace ClaudeMascot
         private static readonly TimeSpan LongWork = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan PartyTime = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan QuestionTime = TimeSpan.FromMinutes(30);
-        private static readonly TimeSpan QuestionNewTime = TimeSpan.FromMinutes(1);
+        private static readonly TimeSpan NewsTime = TimeSpan.FromSeconds(10);
 
         // Everything known about one session
         private class Session
@@ -313,15 +317,16 @@ namespace ClaudeMascot
         {
             TimeSpan time = (session.StoppedAt ?? now) - session.StartedAt;
             bool isParty = session.Mood == Mood.Done && time >= LongWork;
-            Mood mood = now - session.Since <= (isParty ? PartyTime : LongestStay(session.Mood)) ? session.Mood : Mood.Idle;
-
-            string question = QuestionOf(session, mood, now);
+            TimeSpan stay = isParty ? PartyTime : LongestStay(session.Mood);
+            Mood mood = now - session.Since <= stay ? session.Mood : Mood.Idle;
+            // The next question comes when the joy about the finished work is over.
+            DateTime newsSince = mood == Mood.Waiting ? session.WaitingSince : mood == Mood.Idle ? session.Since + stay : session.Since;
 
             return new Status
             {
                 Mood = mood,
-                Question = question,
-                IsQuestionNew = question != "" && (mood == Mood.Waiting || now - session.Since <= QuestionNewTime),
+                Question = QuestionOf(session, mood, now),
+                IsNew = now - newsSince <= NewsTime,
                 IsUrgent = mood == Mood.Waiting && now - session.WaitingSince >= Patience,
                 IsStuck = IsStuck(session, now),
                 IsParty = isParty && mood == Mood.Done,
