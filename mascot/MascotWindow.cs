@@ -34,6 +34,7 @@ namespace ClaudeMascot
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly Timer timer = new Timer { Interval = AwakeFrameMs };
         private readonly PauseWatcher pauses = new PauseWatcher();
+        private readonly SkyWindow sky;
         private readonly NotifyIcon tray = new NotifyIcon();
         private double fromRight;
         private double greetUntil;
@@ -77,6 +78,8 @@ namespace ClaudeMascot
             sessions.Restore(ReadSaved(StateFile), AppWindow.IsRunning);
             FocusEnd = FocusTime.FromText(ReadSaved(FocusFile));
             habits.Favourite = Settings.RestPose;
+            sky = new SkyWindow(Settings);
+            AddOwnedForm(sky);
             tray.ContextMenuStrip = TrayMenu.Create(this);
             tray.Icon = DrawIcon();
             tray.Text = "Claude Mascot";
@@ -255,6 +258,14 @@ namespace ClaudeMascot
             return sessions.Today.Describe();
         }
 
+        // Describes the real weather for the menu
+        // Input: none
+        // Output: text, empty when no city is chosen
+        public string DescribeWeather()
+        {
+            return sky.Describe();
+        }
+
         // Lists the open sessions for the menu
         // Input: none
         // Output: statuses
@@ -314,6 +325,7 @@ namespace ClaudeMascot
         {
             timer.Enabled = !hidden;
             Visible = !hidden;
+            sky.Visible = !hidden && sky.IsWanted;
         }
 
         // Draws all mascots for this moment, the first one on the right
@@ -352,7 +364,8 @@ namespace ClaudeMascot
                 }
                 Native.Present(Handle, picture, position);
             }
-            timer.Interval = isAsleep && shown.Count == 1 ? AsleepFrameMs : AwakeFrameMs;
+            sky.ShowFrame(position, size.Width, scale, seconds);
+            timer.Interval = isAsleep && shown.Count == 1 && !sky.IsWanted ? AsleepFrameMs : AwakeFrameMs;
         }
 
         // Draws one session: its mascot with the agents on the right

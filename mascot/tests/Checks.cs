@@ -10,6 +10,7 @@ namespace ClaudeMascot
     internal static class Checks
     {
         private static readonly DateTime Start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        private const int SkySheetHeight = MascotArt.Height + SkyArt.Height;
         private static int failed;
         private static long order;
 
@@ -42,6 +43,8 @@ namespace ClaudeMascot
             CheckList();
             CheckFocus();
             CheckLinks();
+            CheckHandback();
+            CheckSky();
             if (args.Length > 0)
             {
                 DrawSheet(args[0]);
@@ -301,6 +304,58 @@ namespace ClaudeMascot
             hook.HostSession = "local_" + id;
             sessions.Apply(HookEvent.FromText(hook.ToText()), Start);
             Equal("link of a session", SessionLink.For(hook.Host, hook.HostSession, id), Current(sessions, Start).Link);
+        }
+
+        // An agent that hands back its result is done, no other event follows
+        // Input: none
+        // Output: none
+        private static void CheckHandback()
+        {
+            Sessions sessions = new Sessions();
+
+            sessions.Apply(Create("PreToolUse", "SubagentHandback", "", "a", "s", 1), Start);
+            Equal("still hands back", Work.Type, Current(sessions, Start).Agents[0].Work);
+            sessions.Apply(Create("PostToolUse", "SubagentHandback", "", "a", "s", 2), Start.AddSeconds(1));
+            Equal("rests after the handback", Work.Rest, Current(sessions, Start.AddSeconds(2)).Agents[0].Work);
+            Equal("leaves after the handback", 0, Current(sessions, Start.AddSeconds(12)).Agents.Count);
+            sessions.Apply(Create("PreToolUse", "Read", "", "a", "s", 3), Start.AddSeconds(20));
+            Equal("comes back for a new message", Work.Search, Current(sessions, Start.AddSeconds(20)).Agents[0].Work);
+        }
+
+        // Works out season, holiday and weather
+        // Input: none
+        // Output: none
+        private static void CheckSky()
+        {
+            WeatherReport report = WeatherReport.FromJson("{\"current\":{\"temperature_2m\":23.6,\"weather_code\":63}}");
+
+            Equal("winter snow", Weather.Snow, Sky.At(new DateTime(2026, 1, 10, 9, 0, 0), Sky.BySeason, null).Weather);
+            Equal("summer sun", Weather.Clear, Sky.At(new DateTime(2026, 7, 10, 9, 0, 0), Sky.BySeason, null).Weather);
+            Equal("spring", Season.Spring, Sky.At(new DateTime(2026, 3, 1), Sky.BySeason, null).Season);
+            Equal("autumn", Season.Autumn, Sky.At(new DateTime(2026, 11, 30), Sky.BySeason, null).Season);
+            Equal("always rain", Weather.Rain, Sky.At(new DateTime(2026, 7, 10), "Rain", null).Weather);
+            Equal("a city without news", Weather.Clear, Sky.At(new DateTime(2026, 1, 10), "Hanoi", null).Weather);
+            Equal("a city with news", Weather.Rain, Sky.At(new DateTime(2026, 1, 10), "Hanoi", report).Weather);
+            Equal("temperature", 24, report.Temperature);
+            Equal("day", true, Sky.At(new DateTime(2026, 7, 10, 6, 0, 0), Sky.BySeason, null).IsDay);
+            Equal("night", false, Sky.At(new DateTime(2026, 7, 10, 18, 0, 0), Sky.BySeason, null).IsDay);
+            Equal("codes", "Clear Cloudy Fog Rain Snow Rain Snow Storm", string.Join(" ", new[] { 1, 3, 48, 55, 75, 82, 86, 99 }.Select(WeatherReport.WeatherOf)));
+            foreach (string damaged in new[] { "", "[]", "{}", "{\"current\":5}", "{\"current\":{\"weather_code\":\"x\"}}" })
+            {
+                Equal("damaged report " + damaged, null, WeatherReport.FromJson(damaged));
+            }
+            Equal("Christmas", Holiday.Christmas, Sky.HolidayOn(new DateTime(2026, 12, 24)));
+            Equal("New Year's Eve", Holiday.NewYear, Sky.HolidayOn(new DateTime(2026, 12, 31)));
+            Equal("Tet 2027", Holiday.Tet, Sky.HolidayOn(new DateTime(2027, 2, 6)));
+            Equal("days before Tet", Holiday.Tet, Sky.HolidayOn(new DateTime(2027, 2, 3)));
+            Equal("Tet after a leap month", Holiday.Tet, Sky.HolidayOn(new DateTime(2026, 2, 17)));
+            Equal("Tet is over", Holiday.None, Sky.HolidayOn(new DateTime(2027, 2, 12)));
+            Equal("mid-autumn", Holiday.MidAutumn, Sky.HolidayOn(new DateTime(2026, 9, 25)));
+            Equal("national day", Holiday.National, Sky.HolidayOn(new DateTime(2026, 9, 2)));
+            Equal("Halloween", Holiday.Halloween, Sky.HolidayOn(new DateTime(2026, 10, 31)));
+            Equal("Valentine", Holiday.Valentine, Sky.HolidayOn(new DateTime(2027, 2, 14)));
+            Equal("ordinary day", Holiday.None, Sky.HolidayOn(new DateTime(2026, 6, 10)));
+            Equal("every city has a place", true, new Settings().Weather.Options.All(option => Sky.IsFixed(option) || WeatherReport.UrlFor(option) != ""));
         }
 
         // Works out until when the focus mode lasts
@@ -665,7 +720,7 @@ namespace ClaudeMascot
         {
             Pose[] poses = (Pose[])Enum.GetValues(typeof(Pose));
 
-            using (Bitmap sheet = new Bitmap(poses.Length * 2 * MascotArt.Width + 300, 3 * MascotArt.Height))
+            using (Bitmap sheet = new Bitmap(poses.Length * 2 * MascotArt.Width + 300, 3 * MascotArt.Height + 2 * SkySheetHeight))
             using (Graphics graphics = Graphics.FromImage(sheet))
             {
                 graphics.Clear(Color.SteelBlue);
@@ -686,7 +741,35 @@ namespace ClaudeMascot
                     graphics.TranslateTransform(i * MascotArt.Width, 2 * MascotArt.Height);
                     MascotArt.Draw(graphics, Pose.Sit, 1.2, PointF.Empty, MascotArt.HatFor(i % 10, new DateTime(2026, i < 10 ? 12 : 6, 1)));
                 }
+                DrawSkies(graphics);
                 sheet.Save(path, ImageFormat.Png);
+            }
+        }
+
+        // Draws every weather and every holiday below the poses
+        // Input: graphics of the sheet
+        // Output: none
+        private static void DrawSkies(Graphics graphics)
+        {
+            Weather[] weathers = (Weather[])Enum.GetValues(typeof(Weather));
+            Holiday[] holidays = (Holiday[])Enum.GetValues(typeof(Holiday));
+
+            for (int i = 0; i < 16; i++)
+            {
+                bool isWeather = i < 8;
+                Sky sky = new Sky
+                {
+                    Time = new DateTime(2026, 1, 1, i % 2 == 0 ? 9 : 21, 0, 0),
+                    Season = i == 6 ? Season.Spring : i == 7 ? Season.Autumn : Season.Summer,
+                    Weather = isWeather && i < weathers.Length ? weathers[i] : Weather.Clear,
+                    Holiday = isWeather ? Holiday.None : holidays[i - 8],
+                };
+
+                graphics.ResetTransform();
+                graphics.TranslateTransform(i % 8 * 420, 3 * MascotArt.Height + i / 8 * SkySheetHeight + SkyArt.Height);
+                MascotArt.Draw(graphics, Pose.Sit, 1.2, PointF.Empty, 1);
+                graphics.TranslateTransform(0, -SkyArt.Height);
+                SkyArt.Draw(graphics, 400, SkySheetHeight, sky, 8.2);
             }
         }
 

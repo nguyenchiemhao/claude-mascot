@@ -420,6 +420,8 @@ namespace ClaudeMascot
         private static void FollowAgents(Session session, HookEvent hook, DateTime now)
         {
             Agent agent;
+            // Claude Code sends no SubagentStop after an agent has handed back its result.
+            bool hasStopped = hook.Name == "SubagentStop" || (hook.Name == "PostToolUse" && hook.Tool == "SubagentHandback");
 
             if (hook.Name == "SessionEnd" || hook.Name == "Interrupt")
             {
@@ -449,7 +451,7 @@ namespace ClaudeMascot
                     agent.StartedAt = now;
                     agent.Name = hook.AgentType;
                 }
-                if (hook.Name != "SubagentStop")
+                if (!hasStopped)
                 {
                     agent.DoneAt = null;
                 }
@@ -459,7 +461,7 @@ namespace ClaudeMascot
                 }
                 agent.Order = hook.Order;
                 agent.LastNews = now;
-                agent.IsRunning = hook.Name != "SubagentStop";
+                agent.IsRunning = !hasStopped;
                 agent.IsToolRunning = hook.Name == "PreToolUse" || hook.Name == "PermissionRequest";
                 if (hook.Tool != "")
                 {

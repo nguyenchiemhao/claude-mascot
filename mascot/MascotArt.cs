@@ -960,7 +960,7 @@ namespace ClaudeMascot
         // Swings between -1 and 1
         // Input: time, seconds per swing
         // Output: position
-        private static float Wave(double time, double period)
+        public static float Wave(double time, double period)
         {
             return (float)Math.Sin(time * 2 * Math.PI / period);
         }

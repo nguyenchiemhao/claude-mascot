@@ -1,0 +1,513 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+
+namespace ClaudeMascot
+{
+    // Draws the sky above and in front of the mascots, in the same units as they
+    // are: y grows downward and the ground is at the bottom.
+    internal static class SkyArt
+    {
+        // Room above the mascots
+        public const int Height = 90;
+        private const float WireTop = 58;
+        private static readonly Color Ink = Color.FromArgb(38, 30, 28);
+        private static readonly Color Gold = Color.FromArgb(255, 200, 40);
+        private static readonly Color Red = Color.FromArgb(214, 40, 57);
+        private static readonly Color[] Lights = { Color.FromArgb(255, 80, 80), Color.FromArgb(90, 210, 110), Color.FromArgb(255, 205, 60), Color.FromArgb(90, 160, 255) };
+
+        // Draws the whole sky
+        // Input: graphics, size of the area, sky, time in seconds
+        // Output: none
+        public static void Draw(Graphics graphics, float width, float height, Sky sky, double time)
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            DrawSunOrMoon(graphics, width, sky, time);
+            DrawWeather(graphics, width, height, sky, time);
+            DrawSeason(graphics, width, height, sky, time);
+            DrawHoliday(graphics, width, height, sky.Holiday, time);
+        }
+
+        // Draws the sun by day, the moon and stars by night, on their way from left to right
+        // Input: graphics, width, sky, time
+        // Output: none
+        private static void DrawSunOrMoon(Graphics graphics, float width, Sky sky, double time)
+        {
+            float x = 28 + sky.Progress * (width - 56);
+            float y = 44 - (float)Math.Sin(sky.Progress * Math.PI) * 18;
+            GraphicsState state = graphics.Save();
+
+            if (!sky.IsDay)
+            {
+                DrawStars(graphics, width, time);
+            }
+            graphics.TranslateTransform(x, y);
+            using (Pen line = new Pen(Ink, 2.5f))
+            using (Brush sun = new SolidBrush(Color.FromArgb(255, 196, 40)))
+            using (Brush moon = new SolidBrush(Color.FromArgb(255, 240, 180)))
+            using (Pen ray = new Pen(Color.FromArgb(255, 170, 30), 4) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                if (sky.IsDay)
+                {
+                    graphics.RotateTransform((float)(time * 8 % 360));
+                    for (int i = 0; i < 8; i++)
+                    {
+                        graphics.DrawLine(ray, 19, 0, 24, 0);
+                        graphics.RotateTransform(45);
+                    }
+                    graphics.FillEllipse(sun, -14, -14, 28, 28);
+                    graphics.DrawEllipse(line, -14, -14, 28, 28);
+                }
+                else if (sky.Holiday == Holiday.MidAutumn)
+                {
+                    graphics.FillEllipse(moon, -20, -20, 40, 40);
+                    graphics.DrawEllipse(line, -20, -20, 40, 40);
+                }
+                else
+                {
+                    using (GraphicsPath crescent = new GraphicsPath())
+                    {
+                        crescent.AddArc(-15, -15, 30, 30, 56, 248);
+                        crescent.AddArc(-5.5f, -12.5f, 25, 25, 276.5f, -193);
+                        crescent.CloseFigure();
+                        graphics.FillPath(moon, crescent);
+                        graphics.DrawPath(line, crescent);
+                    }
+                }
+            }
+            graphics.Restore(state);
+        }
+
+        // Draws twinkling stars
+        // Input: graphics, width, time
+        // Output: none
+        private static void DrawStars(Graphics graphics, float width, double time)
+        {
+            for (int i = 0; i < 7; i++)
+            {
+                float size = 2.5f + 2 * Math.Abs(MascotArt.Wave(time + i * 0.7, 3));
+
+                DrawStar(graphics, Spread(i) * width, 10 + i * 17 % 44, size, Gold);
+            }
+        }
+
+        // Draws clouds, fog, rain, snow or lightning
+        // Input: graphics, size of the area, sky, time
+        // Output: none
+        private static void DrawWeather(Graphics graphics, float width, float height, Sky sky, double time)
+        {
+            bool isDark = sky.Weather == Weather.Rain || sky.Weather == Weather.Storm;
+
+            if (sky.Weather == Weather.Clear)
+            {
+                return;
+            }
+            if (sky.Weather == Weather.Fog)
+            {
+                DrawFog(graphics, width, height, time);
+                return;
+            }
+            if (isDark)
+            {
+                DrawRain(graphics, width, height, time);
+            }
+            if (sky.Weather == Weather.Snow)
+            {
+                DrawFalling(graphics, width, height, 14, 7, time, DrawFlake);
+            }
+            if (sky.Weather == Weather.Storm && time % 4 < 0.35)
+            {
+                DrawLightning(graphics, width * Spread((int)(time / 4)));
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                float x = (float)((Spread(i) * width + time * (4 + i)) % (width + 90)) - 45;
+
+                DrawCloud(graphics, x, 32 + i * 9, 0.8f + i * 0.12f, isDark ? Color.FromArgb(150, 160, 178) : Color.White);
+            }
+        }
+
+        // Draws one cloud
+        // Input: graphics, middle, size, color
+        // Output: none
+        private static void DrawCloud(Graphics graphics, float x, float y, float size, Color color)
+        {
+            GraphicsState state = graphics.Save();
+
+            graphics.TranslateTransform(x, y);
+            graphics.ScaleTransform(size, size);
+            using (GraphicsPath cloud = new GraphicsPath { FillMode = FillMode.Winding })
+            using (Pen edge = new Pen(Ink, 5) { LineJoin = LineJoin.Round })
+            using (Brush fill = new SolidBrush(color))
+            {
+                cloud.AddEllipse(-36, -8, 30, 22);
+                cloud.AddEllipse(-22, -22, 34, 34);
+                cloud.AddEllipse(2, -14, 32, 28);
+                cloud.AddRectangle(new RectangleF(-22, 0, 42, 14));
+                // The fill covers the inner half of the line and its crossings.
+                graphics.DrawPath(edge, cloud);
+                graphics.FillPath(fill, cloud);
+            }
+            graphics.Restore(state);
+        }
+
+        // Draws slanted rain
+        // Input: graphics, size of the area, time
+        // Output: none
+        private static void DrawRain(Graphics graphics, float width, float height, double time)
+        {
+            using (Pen drop = new Pen(Color.FromArgb(225, 50, 125, 225), 3) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                for (int i = 0; i < 26; i++)
+                {
+                    float phase = Phase(time / 0.9, i);
+                    float x = Spread(i) * width - phase * 24;
+                    float y = 46 + phase * (height - 60);
+
+                    graphics.DrawLine(drop, x, y, x - 3, y + 11);
+                }
+            }
+        }
+
+        // Draws a flash
+        // Input: graphics, place
+        // Output: none
+        private static void DrawLightning(Graphics graphics, float x)
+        {
+            PointF[] bolt = { new PointF(x + 4, 44), new PointF(x - 12, 76), new PointF(x - 1, 76), new PointF(x - 9, 104), new PointF(x + 15, 66), new PointF(x + 3, 66), new PointF(x + 14, 44) };
+
+            using (Brush fill = new SolidBrush(Gold))
+            using (Pen line = new Pen(Ink, 2.5f) { LineJoin = LineJoin.Round })
+            {
+                graphics.FillPolygon(fill, bolt);
+                graphics.DrawPolygon(line, bolt);
+            }
+        }
+
+        // Draws slow bands of fog
+        // Input: graphics, size of the area, time
+        // Output: none
+        private static void DrawFog(Graphics graphics, float width, float height, double time)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                float x = MascotArt.Wave(time + i * 3, 16) * 20;
+                float y = 30 + i * (height - 60) / 6;
+
+                using (Pen band = new Pen(Color.FromArgb(120, 185, 192, 204), 12) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                {
+                    graphics.DrawLine(band, 30 + x + i % 2 * 30, y, width - 60 + x + i % 2 * 30, y);
+                }
+            }
+        }
+
+        // Draws petals in spring and leaves in autumn, unless rain or snow falls
+        // Input: graphics, size of the area, sky, time
+        // Output: none
+        private static void DrawSeason(Graphics graphics, float width, float height, Sky sky, double time)
+        {
+            if (sky.Weather >= Weather.Rain)
+            {
+                return;
+            }
+            if (sky.Season == Season.Spring)
+            {
+                DrawFalling(graphics, width, height, 6, 9, time, (target, i) => DrawPetal(target, Color.FromArgb(255, 170, 200)));
+            }
+            if (sky.Season == Season.Autumn)
+            {
+                DrawFalling(graphics, width, height, 6, 8, time, (target, i) => DrawLeaf(target, i % 2 == 0 ? Color.FromArgb(225, 120, 40) : Color.FromArgb(200, 70, 40)));
+            }
+        }
+
+        // Lets small things float down, swinging and turning
+        // Input: graphics, size of the area, how many, seconds for the way down, time,
+        // function that draws one of them
+        // Output: none
+        private static void DrawFalling(Graphics graphics, float width, float height, int count, double seconds, double time, Action<Graphics, int> draw)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                GraphicsState state = graphics.Save();
+                float phase = Phase(time / seconds, i);
+
+                graphics.TranslateTransform(Spread(i) * width + MascotArt.Wave(time + i, 3.5) * 9, 48 + phase * (height - 54));
+                graphics.RotateTransform((float)(time * 40 + i * 70) % 360);
+                draw(graphics, i);
+                graphics.Restore(state);
+            }
+        }
+
+        // Draws a snowflake that can be seen on white, too
+        // Input: graphics, number of the flake
+        // Output: none
+        private static void DrawFlake(Graphics graphics, int number)
+        {
+            float size = 3 + number % 3;
+
+            using (Pen edge = new Pen(Color.FromArgb(120, 165, 215), 2))
+            {
+                graphics.FillEllipse(Brushes.White, -size, -size, size * 2, size * 2);
+                graphics.DrawEllipse(edge, -size, -size, size * 2, size * 2);
+            }
+        }
+
+        // Draws a petal
+        // Input: graphics, color
+        // Output: none
+        private static void DrawPetal(Graphics graphics, Color color)
+        {
+            using (Brush fill = new SolidBrush(color))
+            using (Pen line = new Pen(Ink, 1.5f))
+            {
+                graphics.FillEllipse(fill, -6, -4, 12, 8);
+                graphics.DrawEllipse(line, -6, -4, 12, 8);
+            }
+        }
+
+        // Draws a pointed leaf
+        // Input: graphics, color
+        // Output: none
+        private static void DrawLeaf(Graphics graphics, Color color)
+        {
+            PointF[] leaf = { new PointF(-9, 0), new PointF(0, -6), new PointF(9, 0), new PointF(0, 6) };
+
+            using (Brush fill = new SolidBrush(color))
+            using (Pen line = new Pen(Ink, 1.5f) { LineJoin = LineJoin.Round })
+            {
+                graphics.FillClosedCurve(fill, leaf);
+                graphics.DrawClosedCurve(line, leaf);
+                graphics.DrawLine(line, -13, 0, 5, 0);
+            }
+        }
+
+        // Draws what belongs to a holiday
+        // Input: graphics, size of the area, holiday, time
+        // Output: none
+        private static void DrawHoliday(Graphics graphics, float width, float height, Holiday holiday, double time)
+        {
+            switch (holiday)
+            {
+                case Holiday.NewYear:
+                    DrawFireworks(graphics, width, time);
+                    break;
+                case Holiday.Tet:
+                    DrawFalling(graphics, width, height, 6, 9, time, (target, i) => DrawPetal(target, Gold));
+                    DrawGarland(graphics, width, 3, time, (target, i) => DrawLantern(target));
+                    break;
+                case Holiday.Valentine:
+                    DrawHearts(graphics, width, height, time);
+                    break;
+                case Holiday.National:
+                    DrawGarland(graphics, width, 5, time, (target, i) => DrawFlag(target));
+                    break;
+                case Holiday.MidAutumn:
+                    DrawGarland(graphics, width, 4, time, (target, i) => DrawStar(target, 0, 17, 13, i % 2 == 0 ? Red : Gold));
+                    break;
+                case Holiday.Halloween:
+                    DrawGarland(graphics, width, 4, time, (target, i) => DrawPumpkin(target));
+                    break;
+                case Holiday.Christmas:
+                    DrawGarland(graphics, width, 9, time, (target, i) => DrawLight(target, i, time));
+                    break;
+            }
+        }
+
+        // Hangs things on a wire above the heads
+        // Input: graphics, width, how many, time, function that draws one of them
+        // below the point where it hangs
+        // Output: none
+        private static void DrawGarland(Graphics graphics, float width, int count, double time, Action<Graphics, int> draw)
+        {
+            PointF[] wire = new PointF[count + 2];
+
+            for (int i = 0; i < wire.Length; i++)
+            {
+                float x = (float)i / (count + 1);
+
+                wire[i] = new PointF(x * width, WireTop + (float)Math.Sin(x * Math.PI) * 12);
+            }
+            using (Pen line = new Pen(Ink, 2))
+            {
+                graphics.DrawCurve(line, wire);
+            }
+            for (int i = 0; i < count; i++)
+            {
+                GraphicsState state = graphics.Save();
+
+                graphics.TranslateTransform(wire[i + 1].X, wire[i + 1].Y);
+                graphics.RotateTransform(MascotArt.Wave(time + i * 0.6, 3) * 9);
+                draw(graphics, i);
+                graphics.Restore(state);
+            }
+        }
+
+        // Draws a small lamp that goes on and off
+        // Input: graphics, number of the lamp, time
+        // Output: none
+        private static void DrawLight(Graphics graphics, int number, double time)
+        {
+            Color color = Lights[number % Lights.Length];
+            bool isOn = ((int)(time / 0.7) + number) % 3 != 0;
+
+            using (Brush glow = new SolidBrush(Color.FromArgb(90, color)))
+            using (Brush fill = new SolidBrush(isOn ? color : Darken(color)))
+            using (Pen line = new Pen(Ink, 1.8f))
+            {
+                if (isOn)
+                {
+                    graphics.FillEllipse(glow, -11, -3, 22, 24);
+                }
+                graphics.FillEllipse(fill, -5.5f, 2, 11, 14);
+                graphics.DrawEllipse(line, -5.5f, 2, 11, 14);
+            }
+        }
+
+        // Darkens a color
+        // Input: color
+        // Output: color
+        private static Color Darken(Color color)
+        {
+            return Color.FromArgb(color.R / 2, color.G / 2, color.B / 2);
+        }
+
+        // Draws a red lantern with a tassel
+        // Input: graphics
+        // Output: none
+        private static void DrawLantern(Graphics graphics)
+        {
+            using (Brush paper = new SolidBrush(Red))
+            using (Brush gold = new SolidBrush(Gold))
+            using (Pen line = new Pen(Ink, 2.5f))
+            using (Pen rib = new Pen(Gold, 1.8f))
+            using (Pen tassel = new Pen(Gold, 4))
+            {
+                graphics.DrawLine(line, 0, 0, 0, 7);
+                graphics.DrawLine(tassel, 0, 32, 0, 45);
+                graphics.FillEllipse(paper, -15, 8, 30, 24);
+                graphics.DrawEllipse(rib, -6, 8, 12, 24);
+                graphics.DrawEllipse(line, -15, 8, 30, 24);
+                graphics.FillRectangle(gold, -7, 5, 14, 5);
+                graphics.FillRectangle(gold, -7, 30, 14, 5);
+            }
+        }
+
+        // Draws the flag of Vietnam
+        // Input: graphics
+        // Output: none
+        private static void DrawFlag(Graphics graphics)
+        {
+            using (Brush cloth = new SolidBrush(Color.FromArgb(218, 37, 29)))
+            using (Pen line = new Pen(Ink, 2))
+            {
+                graphics.FillRectangle(cloth, -17, 1, 34, 23);
+                graphics.DrawRectangle(line, -17, 1, 34, 23);
+            }
+            DrawStar(graphics, 0, 13, 8, Color.FromArgb(255, 255, 0));
+        }
+
+        // Draws a pumpkin with a face
+        // Input: graphics
+        // Output: none
+        private static void DrawPumpkin(Graphics graphics)
+        {
+            using (Brush skin = new SolidBrush(Color.FromArgb(240, 130, 30)))
+            using (Brush light = new SolidBrush(Color.FromArgb(255, 225, 90)))
+            using (Pen line = new Pen(Ink, 2.5f))
+            using (Pen stem = new Pen(Color.FromArgb(70, 130, 60), 5))
+            {
+                graphics.DrawLine(stem, 0, 0, 0, 9);
+                graphics.FillEllipse(skin, -17, 6, 34, 26);
+                graphics.DrawEllipse(line, -17, 6, 34, 26);
+                graphics.FillPolygon(light, new[] { new PointF(-10, 18), new PointF(-6, 11), new PointF(-2, 18) });
+                graphics.FillPolygon(light, new[] { new PointF(2, 18), new PointF(6, 11), new PointF(10, 18) });
+                graphics.FillPolygon(light, new[] { new PointF(-10, 21), new PointF(-4, 24), new PointF(0, 21), new PointF(4, 24), new PointF(10, 21), new PointF(0, 29) });
+            }
+        }
+
+        // Draws a star with five points
+        // Input: graphics, middle, size, color
+        // Output: none
+        private static void DrawStar(Graphics graphics, float x, float y, float size, Color color)
+        {
+            PointF[] points = new PointF[10];
+
+            for (int i = 0; i < points.Length; i++)
+            {
+                double angle = Math.PI * (i / 5.0 - 0.5);
+                float reach = i % 2 == 0 ? size : size * 0.42f;
+
+                points[i] = new PointF(x + (float)Math.Cos(angle) * reach, y + (float)Math.Sin(angle) * reach);
+            }
+            using (Brush fill = new SolidBrush(color))
+            using (Pen line = new Pen(Ink, Math.Min(2, size / 3)) { LineJoin = LineJoin.Round })
+            {
+                graphics.DrawPolygon(line, points);
+                graphics.FillPolygon(fill, points);
+            }
+        }
+
+        // Draws hearts that float up
+        // Input: graphics, size of the area, time
+        // Output: none
+        private static void DrawHearts(Graphics graphics, float width, float height, double time)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                float phase = Phase(time / 6, i);
+                GraphicsState state = graphics.Save();
+
+                graphics.TranslateTransform(Spread(i) * width + MascotArt.Wave(time + i, 3) * 6, height * 0.75f - phase * (height * 0.75f - 20));
+                using (GraphicsPath heart = new GraphicsPath())
+                using (Brush fill = new SolidBrush(Color.FromArgb((int)(255 * Math.Min(1, 3 - 3 * phase)), 240, 70, 110)))
+                {
+                    heart.AddBezier(0, 9, -18, -4, -8, -14, 0, -5);
+                    heart.AddBezier(0, -5, 8, -14, 18, -4, 0, 9);
+                    graphics.FillPath(fill, heart);
+                }
+                graphics.Restore(state);
+            }
+        }
+
+        // Draws fireworks that burst one after the other
+        // Input: graphics, width, time
+        // Output: none
+        private static void DrawFireworks(Graphics graphics, float width, double time)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                float phase = Phase(time / 2.4, i);
+                float x = width * Spread(i * 3 + (int)(time / 2.4 + i * 0.7549) % 5);
+                float reach = 10 + 34 * (float)Math.Sqrt(phase);
+
+                using (Pen spark = new Pen(Color.FromArgb((int)(255 * (1 - phase)), Lights[i]), 4) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                {
+                    for (int k = 0; k < 10; k++)
+                    {
+                        float dx = (float)Math.Cos(k * Math.PI / 5);
+                        float dy = (float)Math.Sin(k * Math.PI / 5);
+
+                        graphics.DrawLine(spark, x + dx * reach * 0.6f, 48 + dy * reach * 0.6f, x + dx * reach, 48 + dy * reach);
+                    }
+                }
+            }
+        }
+
+        // Spreads numbers evenly but not regularly
+        // Input: number
+        // Output: 0 to 1
+        private static float Spread(int number)
+        {
+            return (float)((number + 1) * 0.618034 % 1);
+        }
+
+        // Lets many things repeat the same way at different moments
+        // Input: turns so far, number of the thing
+        // Output: 0 to 1
+        private static float Phase(double turns, int number)
+        {
+            // An uneven start keeps the drops from falling in rows.
+            return (float)((turns + Math.Abs(Math.Sin(number * 12.9898) * 43758.5453)) % 1);
+        }
+    }
+}

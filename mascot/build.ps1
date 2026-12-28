@@ -11,7 +11,7 @@ $options = '/nologo', '/platform:x64', '/optimize+', '/warnaserror+',
 
 New-Item -ItemType Directory -Force $bin | Out-Null
 & $csc $options "/out:$bin\Checks.exe" "$PSScriptRoot\tests\Checks.cs" `
-    "$PSScriptRoot\Sessions.cs" "$PSScriptRoot\Day.cs" "$PSScriptRoot\Settings.cs" "$PSScriptRoot\SessionLink.cs" "$PSScriptRoot\FocusTime.cs" "$PSScriptRoot\Chime.cs" "$PSScriptRoot\HookEvent.cs" "$PSScriptRoot\Habits.cs" "$PSScriptRoot\MascotArt.cs"
+    "$PSScriptRoot\Sessions.cs" "$PSScriptRoot\Day.cs" "$PSScriptRoot\Settings.cs" "$PSScriptRoot\Sky.cs" "$PSScriptRoot\SkyArt.cs" "$PSScriptRoot\SessionLink.cs" "$PSScriptRoot\FocusTime.cs" "$PSScriptRoot\Chime.cs" "$PSScriptRoot\HookEvent.cs" "$PSScriptRoot\Habits.cs" "$PSScriptRoot\MascotArt.cs"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($Sheet) { & "$bin\Checks.exe" $Sheet } else { & "$bin\Checks.exe" }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

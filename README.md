@@ -45,7 +45,12 @@ doing on this PC.
 - The tray menu lists the open sessions, those that need you first. A click opens
   the session.
 - Sessions and their times survive a restart of the mascot.
+- A sky stands above the mascots, and the mouse goes through it: sun by day, moon
+  and stars by night (6:00 to 18:00), petals in spring, leaves in autumn, snow in
+  winter. Holidays bring their own things: New Year, Tet, Valentine, 30 April,
+  2 September, Mid-Autumn, Halloween and Christmas.
 - Right-click the tray icon to change:
+  - Weather: by season, always rain or snow, the real weather of a city, or off.
   - Focus: no sound and no jumping for 30 minutes, 1 hour or until 18:00 (after
     that, until midnight). The mascot still waves.
   - Size: 75% to 200%.
@@ -131,10 +136,16 @@ Claude Code.
 ### What the hooks do
 
 Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the event,
-session, tool, agent and folder name, and nothing leaves the PC. Prompts and
+session, tool, agent and folder name to the mascot on this PC. Prompts and
 results are not kept. Only these are saved: the open sessions
 (id, link, folder, tool names, times), the hats of your projects, the totals of the day,
-your settings and the place on the taskbar. They are in `%LOCALAPPDATA%\ClaudeMascot`. Without a running mascot it ends at once.
+your settings and the place on the taskbar. Nothing leaves the PC, with
+one exception: if you choose a city under Weather, the mascot asks
+[Open-Meteo.com](https://open-meteo.com) for its weather every 30 minutes. That
+request holds only the place of the city, but shows your IP address. The service is
+free for non-commercial use, and its data is under CC BY 4.0.
+
+The saved files are in `%LOCALAPPDATA%\ClaudeMascot`. Without a running mascot it ends at once.
 
 ### Uninstall
 

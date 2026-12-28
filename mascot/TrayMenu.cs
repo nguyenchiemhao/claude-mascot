@@ -15,6 +15,7 @@ namespace ClaudeMascot
         public static ContextMenuStrip Create(MascotWindow window)
         {
             ToolStripMenuItem today = new ToolStripMenuItem { Enabled = false };
+            ToolStripMenuItem weather = new ToolStripMenuItem { Enabled = false };
             ToolStripMenuItem autoStart = new ToolStripMenuItem("Start with Windows");
             ToolStripMenuItem focus = new ToolStripMenuItem();
             ContextMenuStrip menu = new ContextMenuStrip();
@@ -24,6 +25,8 @@ namespace ClaudeMascot
             menu.Opening += delegate
             {
                 today.Text = window.DescribeDay();
+                weather.Text = window.DescribeWeather();
+                weather.Visible = weather.Text != "";
                 while (menu.Items.Count > fixedItems)
                 {
                     menu.Items.RemoveAt(0);
@@ -34,6 +37,7 @@ namespace ClaudeMascot
             };
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(today);
+            menu.Items.Add(weather);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(focus);
             foreach (Setting setting in window.Settings.All)
