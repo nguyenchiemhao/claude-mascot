@@ -34,6 +34,10 @@ namespace ClaudeMascot
             { "Harp", new Tune { Notes = new[] { 261.6, 329.6, 392.0, 523.3 }, Step = 0.09, Decay = 0.35, Overtone = 2, OvertoneLevel = 0.4 } },
             { "Lullaby", new Tune { Notes = new[] { 392.0, 329.6, 261.6 }, Step = 0.28, Decay = 0.4, Attack = 0.04, Overtone = 3, OvertoneLevel = 0.06 } },
         };
+        // Fanfare for finished work, on the chosen instrument: three quick notes, two
+        // higher ones and a chord
+        private static readonly double[] PartyNotes = { 392.0, 392.0, 392.0, 523.3, 659.3, 523.3, 659.3, 784.0 };
+        private static readonly double[] PartyTimes = { 0, 0.11, 0.22, 0.33, 0.55, 0.72, 0.72, 0.72 };
         private static SoundPlayer player;
 
         // Plays a sound, or nothing for "Off"
@@ -82,19 +86,20 @@ namespace ClaudeMascot
         }
 
         // Lets all notes of a tune ring into each other
-        // Input: tune, whether to play it backwards
+        // Input: tune, whether to play the fanfare on its instrument
         // Output: samples of any strength
-        private static double[] CreateSamples(Tune tune, bool isBackwards)
+        private static double[] CreateSamples(Tune tune, bool isParty)
         {
-            double[] notes = isBackwards ? tune.Notes.Reverse().ToArray() : tune.Notes;
-            double seconds = (tune.Notes.Length - 1) * tune.Step + tune.Decay * 4;
+            double[] notes = isParty ? PartyNotes : tune.Notes;
+            double[] times = isParty ? PartyTimes : tune.Notes.Select((note, i) => i * tune.Step).ToArray();
+            double seconds = times.Last() + tune.Decay * 4;
             double[] samples = new double[(int)(seconds * Rate)];
 
-            for (int n = 0; n < tune.Notes.Length; n++)
+            for (int n = 0; n < notes.Length; n++)
             {
-                for (int i = (int)(n * tune.Step * Rate); i < samples.Length; i++)
+                for (int i = (int)(times[n] * Rate); i < samples.Length; i++)
                 {
-                    double time = (double)i / Rate - n * tune.Step;
+                    double time = (double)i / Rate - times[n];
                     double angle = 2 * Math.PI * notes[n] * time;
                     double strength = Math.Max(0, Math.Min(1, time / tune.Attack)) * Math.Exp(-time / tune.Decay);
 

@@ -371,6 +371,7 @@ namespace ClaudeMascot
             Equal("rings after the agent", Mood.Done, sessions.Apply(Create("Stop", "", "", "", "s", 12), Start));
             foreach (string name in new[] { "Harp", "Bell", "Marimba", "Lullaby" })
             {
+                Equal(name + " celebrates longer than it calls", true, Chime.CreateWave(name, 0.2, true).Length > Chime.CreateWave(name, 0.2, false).Length);
                 Equal(name + " sounds different when done", false, Chime.CreateWave(name, 0.2, false).SequenceEqual(Chime.CreateWave(name, 0.2, true)));
             }
         }
