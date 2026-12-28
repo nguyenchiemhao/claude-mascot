@@ -39,7 +39,7 @@ doing on this PC.
   the mascot goes on waving, and that time counts as waiting.
 - Right-click the tray icon to change:
   - Size: 75% to 200%.
-  - Sound: Bell, Marimba, Harp, Lullaby or Off, and its volume. A choice plays it.
+  - Sound: Harp, Bell, Marimba, Lullaby or Off, and its volume. A choice plays it.
   - Free time: by the hour, or always the same rest.
   - "Back to the corner", "Start with Windows", "Restart" and "Exit".
 - They hide while a full-screen app is active or the PC is locked.

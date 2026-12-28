@@ -504,12 +504,13 @@ namespace ClaudeMascot
 
             Equal("default size", 1f, settings.Scale);
             Equal("default rest", Pose.Sit, settings.RestPose);
+            Equal("default sound", "Harp", settings.Sound.Value);
             settings.Size.Value = "150%";
-            settings.Sound.Value = "Harp";
+            settings.Sound.Value = "Marimba";
             settings.Rest.Value = "Fishing";
             read = Settings.FromText(settings.ToText());
             Equal("saved size", 1.5f, read.Scale);
-            Equal("saved sound", "Harp", read.Sound.Value);
+            Equal("saved sound", "Marimba", read.Sound.Value);
             Equal("saved rest", Pose.Fish, read.RestPose);
             read = Settings.FromText("Size=9000%\r\nnonsense\r\nSound=Off");
             Equal("unknown size", 1f, read.Scale);
