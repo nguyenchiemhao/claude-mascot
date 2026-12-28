@@ -27,13 +27,14 @@ namespace ClaudeMascot
         private static readonly string PlaceFile = Path.Combine(Log.Folder, "place.txt");
         private static readonly string DayFile = Path.Combine(Log.Folder, "day.txt");
         private static readonly string SettingsFile = Path.Combine(Log.Folder, "settings.txt");
+        private static readonly string StateFile = Path.Combine(Log.Folder, "sessions.json");
+        private static readonly string FocusFile = Path.Combine(Log.Folder, "focus.txt");
         private readonly Sessions sessions = new Sessions();
         private readonly Habits habits = new Habits(new Random());
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly Timer timer = new Timer { Interval = AwakeFrameMs };
         private readonly PauseWatcher pauses = new PauseWatcher();
         private readonly NotifyIcon tray = new NotifyIcon();
-        private readonly Settings settings = Settings.FromText(ReadSaved(SettingsFile));
         private double fromRight;
         private double greetUntil;
         private int dragStart;
@@ -44,6 +45,18 @@ namespace ClaudeMascot
         private Point framePosition;
         private float frameScale = 1;
         private int frameWidth;
+
+        // What the user has chosen in the menu
+        public readonly Settings Settings = Settings.FromText(ReadSaved(SettingsFile));
+
+        // Local time when the focus mode ends
+        public DateTime FocusEnd { get; private set; }
+
+        // Tells whether the user wants to work in peace
+        public bool IsFocusOn
+        {
+            get { return DateTime.Now < FocusEnd; }
+        }
 
         // True when the app should start again after this window has closed
         public bool IsRestarting { get; private set; }
@@ -61,8 +74,10 @@ namespace ClaudeMascot
             Location = Screen.PrimaryScreen.Bounds.Location;
             double.TryParse(ReadSaved(PlaceFile), NumberStyles.Float, CultureInfo.InvariantCulture, out fromRight);
             sessions.Today = Day.FromText(ReadSaved(DayFile));
-            habits.Favourite = settings.RestPose;
-            tray.ContextMenuStrip = TrayMenu.Create(settings, () => sessions.Today.Describe(), UseSetting, GoToCorner, Restart);
+            sessions.Restore(ReadSaved(StateFile), AppWindow.IsRunning);
+            FocusEnd = FocusTime.FromText(ReadSaved(FocusFile));
+            habits.Favourite = Settings.RestPose;
+            tray.ContextMenuStrip = TrayMenu.Create(this);
             tray.Icon = DrawIcon();
             tray.Text = "Claude Mascot";
             tray.Visible = true;
@@ -192,7 +207,7 @@ namespace ClaudeMascot
         {
             if (disposing)
             {
-                Save(DayFile, sessions.Today.ToText());
+                SaveSessions();
                 timer.Dispose();
                 pauses.Dispose();
                 tray.Visible = false;
@@ -216,29 +231,60 @@ namespace ClaudeMascot
             {
                 return;
             }
-            if (sessions.Apply(hook, DateTime.UtcNow) && Visible)
+            if (sessions.Apply(hook, DateTime.UtcNow) && Visible && !IsFocusOn)
             {
-                Chime.Play(settings.Sound.Value, settings.Loudness);
+                Chime.Play(Settings.Sound.Value, Settings.Loudness);
             }
-            if (hook.Name == "Stop" || hook.Name == "SessionEnd")
-            {
-                Save(DayFile, sessions.Today.ToText());
-            }
+            SaveSessions();
+        }
+
+        // Saves the sessions together with the totals that belong to them
+        // Input: none
+        // Output: none
+        private void SaveSessions()
+        {
+            Save(DayFile, sessions.Today.ToText());
+            Save(StateFile, sessions.ToText());
+        }
+
+        // Describes the day for the menu
+        // Input: none
+        // Output: text
+        public string DescribeDay()
+        {
+            return sessions.Today.Describe();
+        }
+
+        // Lists the open sessions for the menu
+        // Input: none
+        // Output: statuses
+        public List<Status> ListSessions()
+        {
+            return sessions.List(DateTime.UtcNow, AppWindow.IsRunning);
+        }
+
+        // Starts or ends the focus mode
+        // Input: local time when it ends
+        // Output: none
+        public void SetFocus(DateTime end)
+        {
+            FocusEnd = end;
+            Save(FocusFile, FocusTime.ToText(end));
         }
 
         // Applies and saves a setting that has changed
         // Input: setting
         // Output: none
-        private void UseSetting(Setting setting)
+        public void UseSetting(Setting setting)
         {
-            Save(SettingsFile, settings.ToText());
-            if (setting == settings.Sound || setting == settings.Volume)
+            Save(SettingsFile, Settings.ToText());
+            if (setting == Settings.Sound || setting == Settings.Volume)
             {
-                Chime.Play(settings.Sound.Value, settings.Loudness);
+                Chime.Play(Settings.Sound.Value, Settings.Loudness);
             }
-            if (setting == settings.Rest)
+            if (setting == Settings.Rest)
             {
-                habits.Favourite = settings.RestPose;
+                habits.Favourite = Settings.RestPose;
                 habits.Touch(clock.Elapsed.TotalSeconds);
             }
         }
@@ -246,7 +292,7 @@ namespace ClaudeMascot
         // Moves the mascots back to the right end of the taskbar
         // Input: none
         // Output: none
-        private void GoToCorner()
+        public void GoToCorner()
         {
             fromRight = 0;
             Save(PlaceFile, "0");
@@ -255,7 +301,7 @@ namespace ClaudeMascot
         // Closes the app and lets it start again
         // Input: none
         // Output: none
-        private void Restart()
+        public void Restart()
         {
             IsRestarting = true;
             Close();
@@ -278,7 +324,7 @@ namespace ClaudeMascot
             double seconds = clock.Elapsed.TotalSeconds;
             List<Status> shown = sessions.Visible(DateTime.UtcNow, MostSessions);
             float screenScale = GetScale();
-            float scale = screenScale * MascotArt.Zoom * settings.Scale;
+            float scale = screenScale * MascotArt.Zoom * Settings.Scale;
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
             int width = Math.Max(LeastWidth, shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count)));
             Size size = new Size((int)Math.Ceiling(width * scale), (int)Math.Ceiling(MascotArt.Height * scale));
@@ -314,8 +360,10 @@ namespace ClaudeMascot
         // Output: true when it sleeps
         private bool DrawSession(Graphics graphics, Status status, PointF corner, float x, float scale, double seconds)
         {
-            Pose pose = habits.Next(status, seconds, DateTime.Now.Hour);
+            Pose pose;
 
+            status.IsUrgent &= !IsFocusOn;
+            pose = habits.Next(status, seconds, DateTime.Now.Hour);
             graphics.ResetTransform();
             graphics.ScaleTransform(scale, scale);
             graphics.TranslateTransform(x, 0);

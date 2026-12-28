@@ -22,6 +22,9 @@ namespace ClaudeMascot
         private const int Beret = 11;
         private const int Nightcap = 12;
         private const int StrawHat = 13;
+        private const int OtherColors = 14;
+        private const int OtherStrawHat = 19;
+        private const int Hats = 5;
         private const float AgentScale = 0.62f;
         public const float AgentWidth = 68;
         private const float Ground = Height - 2;
@@ -34,7 +37,7 @@ namespace ClaudeMascot
         private static readonly Color Ink = Color.FromArgb(38, 30, 28);
 
         // One colour for each thing to wear: 6 for agents, 5 for
-        // sessions, then those for free time
+        // sessions, 3 for free time, then the hats of sessions in other colours
         private static readonly Color[] OutfitColors =
         {
             Color.FromArgb(255, 205, 40),
@@ -51,6 +54,12 @@ namespace ClaudeMascot
             Color.FromArgb(120, 78, 56),
             Color.FromArgb(70, 100, 190),
             Color.FromArgb(235, 200, 120),
+            Color.FromArgb(110, 200, 255),
+            Color.FromArgb(130, 60, 150),
+            Color.FromArgb(30, 140, 80),
+            Color.FromArgb(255, 170, 200),
+            Color.FromArgb(235, 130, 40),
+            Color.FromArgb(150, 200, 90),
         };
 
         private enum Eyes
@@ -192,8 +201,17 @@ namespace ClaudeMascot
         // Output: hat for Draw
         public static int HatFor(int look, DateTime today)
         {
-            look = look < 0 ? -1 : look % Sessions.SessionLooks;
-            return look == SantaLook && today.Month != 12 ? StrawHat - AgentLooks : look;
+            bool isOther = look >= Hats;
+
+            if (look < 0)
+            {
+                return -1;
+            }
+            if (look % Hats == SantaLook && today.Month != 12)
+            {
+                return (isOther ? OtherStrawHat : StrawHat) - AgentLooks;
+            }
+            return isOther ? look - Hats + OtherColors - AgentLooks : look;
         }
 
         // Writes a length of time in a few letters
@@ -317,7 +335,7 @@ namespace ClaudeMascot
             using (Brush fill = new SolidBrush(OutfitColors[look]))
             using (Pen line = new Pen(Ink, 3) { LineJoin = LineJoin.Round })
             {
-                switch (look)
+                switch (look == OtherStrawHat ? StrawHat : look >= OtherColors ? look - OtherColors + AgentLooks : look)
                 {
                     case 0:
                         // Hard hat

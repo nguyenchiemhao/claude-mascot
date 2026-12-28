@@ -19,6 +19,7 @@ namespace ClaudeMascot
         {
             IntPtr mascot = Native.FindWindow(null, MascotWindow.WindowTitle);
             HookEvent hook;
+            string project = Environment.GetEnvironmentVariable("CLAUDE_PROJECT_DIR");
 
             if (mascot == IntPtr.Zero)
             {
@@ -33,6 +34,11 @@ namespace ClaudeMascot
                 if (hook != null)
                 {
                     hook.App = AppWindow.FindOwner();
+                    // The current folder changes with every cd, the project does not.
+                    if (!string.IsNullOrEmpty(project))
+                    {
+                        hook.Folder = HookEvent.LastPart(project).Replace('\t', ' ');
+                    }
                     Send(mascot, hook.ToText());
                 }
             }

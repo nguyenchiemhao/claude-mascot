@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows.Forms;
 
 namespace ClaudeMascot
@@ -6,34 +7,109 @@ namespace ClaudeMascot
     // Menu of the tray icon: the summary of the day, the settings and the switches.
     internal static class TrayMenu
     {
+        private const int MostSessions = 10;
+
         // Builds the menu
-        // Input: settings, function that describes the day, and what to do after a
-        // setting has changed, to go back to the corner and to restart
+        // Input: window that it controls
         // Output: menu
-        public static ContextMenuStrip Create(Settings settings, Func<string> describeDay, Action<Setting> onChange, Action goToCorner, Action restart)
+        public static ContextMenuStrip Create(MascotWindow window)
         {
             ToolStripMenuItem today = new ToolStripMenuItem { Enabled = false };
             ToolStripMenuItem autoStart = new ToolStripMenuItem("Start with Windows");
+            ToolStripMenuItem focus = new ToolStripMenuItem();
             ContextMenuStrip menu = new ContextMenuStrip();
+            int fixedItems = 0;
 
             autoStart.Click += delegate { AutoStart.SetEnabled(!AutoStart.IsEnabled()); };
             menu.Opening += delegate
             {
-                today.Text = describeDay();
+                today.Text = window.DescribeDay();
+                while (menu.Items.Count > fixedItems)
+                {
+                    menu.Items.RemoveAt(0);
+                }
+                InsertSessions(menu, window.ListSessions());
+                FillFocus(focus, window);
                 autoStart.Checked = AutoStart.IsEnabled();
             };
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(today);
             menu.Items.Add(new ToolStripSeparator());
-            foreach (Setting setting in settings.All)
+            menu.Items.Add(focus);
+            foreach (Setting setting in window.Settings.All)
             {
-                menu.Items.Add(CreateChoice(setting, onChange));
+                menu.Items.Add(CreateChoice(setting, window.UseSetting));
             }
-            menu.Items.Add("Back to the corner", null, delegate { goToCorner(); });
+            menu.Items.Add("Back to the corner", null, delegate { window.GoToCorner(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(autoStart);
-            menu.Items.Add("Restart", null, delegate { restart(); });
+            menu.Items.Add("Restart", null, delegate { window.Restart(); });
             menu.Items.Add("Exit", null, delegate { Application.Exit(); });
+            fixedItems = menu.Items.Count;
             return menu;
+        }
+
+        // Puts the open sessions at the top; a click shows the window of a session
+        // Input: menu, sessions
+        // Output: none
+        private static void InsertSessions(ContextMenuStrip menu, List<Status> sessions)
+        {
+            ToolStripMenuItem item;
+
+            if (sessions.Count == 0)
+            {
+                menu.Items.Insert(0, new ToolStripMenuItem("No open sessions") { Enabled = false });
+                return;
+            }
+            for (int i = 0; i < Math.Min(sessions.Count, MostSessions); i++)
+            {
+                Status status = sessions[i];
+
+                // A single & would underline the next letter.
+                item = new ToolStripMenuItem(Describe(status).Replace("&", "&&"));
+                item.Click += delegate { AppWindow.Show(status.App, status.Folder); };
+                menu.Items.Insert(i, item);
+            }
+        }
+
+        // Describes a session in one line
+        // Input: status
+        // Output: text
+        private static string Describe(Status status)
+        {
+            string time = MascotArt.Describe(status.Time);
+
+            if (status.Mood == Mood.Waiting)
+            {
+                return status.Folder + ": needs you, " + time;
+            }
+            if (status.Mood == Mood.Working || status.RunningAgents > 0)
+            {
+                return status.Folder + ": works, " + time;
+            }
+            return status.Folder + (status.Mood == Mood.Failed ? ": failed after " : ": done, took ") + time;
+        }
+
+        // Offers the lengths of the focus mode, or its end while it is on
+        // Input: menu item, window
+        // Output: none
+        private static void FillFocus(ToolStripMenuItem focus, MascotWindow window)
+        {
+            string[] options = FocusTime.Options(DateTime.Now);
+
+            focus.Text = window.IsFocusOn ? "Focus until " + window.FocusEnd.ToString("HH:mm") : "Focus";
+            focus.Checked = window.IsFocusOn;
+            focus.DropDownItems.Clear();
+            for (int i = 0; i < options.Length; i++)
+            {
+                int option = i;
+
+                focus.DropDownItems.Add(options[i], null, delegate { window.SetFocus(FocusTime.EndOf(option, DateTime.Now)); });
+            }
+            if (window.IsFocusOn)
+            {
+                focus.DropDownItems.Add("End now", null, delegate { window.SetFocus(DateTime.Now); });
+            }
         }
 
         // Builds the submenu of one setting, with a mark at the current value

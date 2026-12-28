@@ -109,7 +109,7 @@ namespace ClaudeMascot
         // Shortens a path to its last folder
         // Input: path
         // Output: folder name
-        private static string LastPart(string path)
+        public static string LastPart(string path)
         {
             string trimmed = path.TrimEnd('\\', '/');
 

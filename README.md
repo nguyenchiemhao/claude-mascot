@@ -14,10 +14,11 @@ doing on this PC.
 | hits an API error | shakes with crossed eyes for 20 seconds |
 | does nothing | rests as the hour suggests: coffee in the morning, the beach or fishing by day, music in the evening, sleep from 22:00 to 5:00 |
 
-- Every busy session has its own mascot, 5 at most, with its own hat: crown, top
-  hat, Santa hat, chef hat, woolly hat. The Santa hat is for December only; in other
-  months it is a straw hat. The idle mascot wears none. If there are
-  more sessions, waiting ones come first, then errors, finished and working ones.
+- Every busy session has its own mascot, 5 at most. The hat tells the project, and
+  a project keeps its hat: crown, top hat, Santa hat, chef hat, woolly hat, each in
+  two colours. After 10 projects they repeat. The Santa hat is for December only; in
+  other months it is a straw hat. The idle mascot wears none. If there are more
+  sessions, waiting ones come first, then errors, finished and working ones.
 - Every running agent is a small mascot beside its session. After 4 a number
   shows how many more there are.
 - What an agent wears tells which one it is, and it keeps that while it runs:
@@ -37,7 +38,12 @@ doing on this PC.
   for you. Sessions that run side by side are added up.
 - After you allow a command, Claude Code reports nothing until it ends. Until then
   the mascot goes on waving, and that time counts as waiting.
+- The tray menu lists the open sessions, those that need you first. A click shows
+  the window of a session.
+- Sessions and their times survive a restart of the mascot.
 - Right-click the tray icon to change:
+  - Focus: no sound and no jumping for 30 minutes, 1 hour or until 18:00 (after
+    that, until midnight). The mascot still waves.
   - Size: 75% to 200%.
   - Sound: Harp, Bell, Marimba, Lullaby or Off, and its volume. A choice plays it.
   - Free time: by the hour, or always the same rest.
@@ -122,8 +128,9 @@ Claude Code.
 
 Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the event,
 session, tool, agent and folder name, and nothing leaves the PC. Prompts and
-results are not kept. Only the totals of the day, your settings
-and the place on the taskbar are saved, in `%LOCALAPPDATA%\ClaudeMascot`. Without a running mascot it ends at once.
+results are not kept. Only these are saved: the open sessions
+(id, folder, tool names, times), the hats of your projects, the totals of the day,
+your settings and the place on the taskbar. They are in `%LOCALAPPDATA%\ClaudeMascot`. Without a running mascot it ends at once.
 
 ### Uninstall
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -40,6 +41,37 @@ namespace ClaudeMascot
                 id = entry.Parent;
             }
             return 0;
+        }
+
+        // Tells whether a program still runs, and not another one with its old number
+        // Input: process id or 0 when unknown, time when it was running (UTC)
+        // Output: boolean
+        public static bool IsRunning(int process, DateTime since)
+        {
+            try
+            {
+                if (process == 0)
+                {
+                    return since > DateTime.UtcNow.AddSeconds(-(double)Stopwatch.GetTimestamp() / Stopwatch.Frequency);
+                }
+                using (Process program = Process.GetProcessById(process))
+                {
+                    return program.StartTime.ToUniversalTime() <= since;
+                }
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+            catch (Win32Exception)
+            {
+                // It runs with more rights than the mascot.
+                return true;
+            }
         }
 
         // Brings the window of a session to the front

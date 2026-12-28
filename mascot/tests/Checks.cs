@@ -38,6 +38,9 @@ namespace ClaudeMascot
             CheckSettings();
             CheckFavouriteRest();
             CheckSounds();
+            CheckRestart();
+            CheckList();
+            CheckFocus();
             if (args.Length > 0)
             {
                 DrawSheet(args[0]);
@@ -181,34 +184,117 @@ namespace ClaudeMascot
             Equal("no goodbye after an interrupt", 0, Current(sessions, Start).Agents.Count);
         }
 
-        // Gives each session its own look
+        // Gives every project its own hat, also after a restart
         // Input: none
         // Output: none
         private static void CheckSessionLooks()
         {
             Sessions sessions = new Sessions();
-            DateTime later = Start.AddMinutes(1);
+            Sessions restarted = new Sessions();
 
             Equal("idle one wears nothing", -1, Current(sessions, Start).Look);
-            sessions.Apply(Create("PreToolUse", "Bash", "", "", "a", 1), Start);
-            sessions.Apply(Create("PreToolUse", "Bash", "", "", "b", 2), Start);
-            Equal("second look", 1, sessions.Visible(Start, 5)[1].Look);
-            sessions.Apply(Create("Stop", "", "", "", "b", 3), Start);
-            sessions.Apply(Create("PreToolUse", "Bash", "", "", "c", 4), later);
-            Equal("does not take a resting session's look", 2, sessions.Visible(later, 5)[1].Look);
-            sessions.Apply(Create("UserPromptSubmit", "", "", "", "b", 5), later);
-            Equal("same look in the next turn", 1, sessions.Visible(later, 5)[1].Look);
-            sessions.Apply(Create("SessionEnd", "", "", "", "a", 6), later);
-            sessions.Apply(Create("PreToolUse", "Bash", "", "", "d", 7), later);
-            Equal("an ended session gives its look back", 0, sessions.Visible(later, 5)[2].Look);
-            for (int i = 0; i < 9; i++)
+            Equal("first project", 0, LookIn(sessions, "a", "shop"));
+            Equal("second project", 1, LookIn(sessions, "b", "blog"));
+            Equal("same project, same hat", 0, LookIn(sessions, "c", "shop"));
+            restarted.Restore(sessions.ToText(), (app, since) => true);
+            Equal("same hat after a restart", 1, LookIn(restarted, "d", "blog"));
+            Equal("new project after a restart", 2, LookIn(restarted, "e", "docs"));
+            for (int i = 3; i < Sessions.SessionLooks; i++)
             {
-                sessions.Apply(Create("PreToolUse", "Bash", "", "", "old" + i, 10), Start);
-                sessions.Apply(Create("Stop", "", "", "", "old" + i, 11), Start);
+                Equal("another hat for project " + i, i, LookIn(restarted, "s" + i, "project" + i));
             }
-            Equal("busy ones differ after many sessions", 3, sessions.Visible(later, 5).Select(status => status.Look % Sessions.SessionLooks).Distinct().Count());
-            sessions.Apply(Create("PreToolUse", "Bash", "", "", "new", 20), later);
-            Equal("so does a new one", 4, sessions.Visible(later, 5).Select(status => status.Look % Sessions.SessionLooks).Distinct().Count());
+            Equal("hats repeat when all are taken", true, LookIn(restarted, "x", "one more") < Sessions.SessionLooks);
+            Equal("project keeps its hat", 0, LookIn(restarted, "y", "shop"));
+        }
+
+        // Starts a turn in a project and tells which hat it gets
+        // Input: sessions, session id, folder
+        // Output: look
+        private static int LookIn(Sessions sessions, string session, string folder)
+        {
+            HookEvent hook = Create("UserPromptSubmit", "", "", "", session, ++order);
+            int look;
+
+            hook.Folder = folder;
+            sessions.Apply(hook, Start);
+            look = sessions.Visible(Start, 99).First(status => status.Folder == folder).Look;
+            hook = Create("Interrupt", "", "", "", session, ++order);
+            hook.Folder = folder;
+            sessions.Apply(hook, Start);
+            return look;
+        }
+
+        // Keeps sessions and their times when the mascot starts again
+        // Input: none
+        // Output: none
+        private static void CheckRestart()
+        {
+            DateTime noon = new DateTime(2026, 3, 2, 12, 0, 0, DateTimeKind.Local).ToUniversalTime();
+            Sessions sessions = new Sessions();
+            Sessions restarted = new Sessions();
+            Sessions closed = new Sessions();
+            Status status;
+            string saved;
+
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), noon);
+            sessions.Apply(Create("SubagentStart", "", "", "a", "s", 2), noon.AddMinutes(4));
+            sessions.Apply(Create("PreToolUse", "Bash", "", "", "s", 3), noon.AddMinutes(5));
+            saved = sessions.ToText();
+            restarted.Today = Day.FromText(sessions.Today.ToText());
+            restarted.Restore(saved, (app, since) => app == 77 && since == noon.AddMinutes(5));
+            status = Current(restarted, noon.AddMinutes(6));
+            Equal("still works after a restart", Mood.Working, status.Mood);
+            Equal("turn time after a restart", 6.0, status.Time.TotalMinutes);
+            Equal("agent time after a restart", 2.0, status.Agents[0].Time.TotalMinutes);
+            Equal("agent name after a restart", "Explore", status.Agents[0].Name);
+            Equal("day includes the gap", 6.0, restarted.Today.Worked.TotalMinutes);
+            Equal("turns are not counted twice", 1, restarted.Today.Turns);
+            restarted.Apply(Create("PostToolUse", "Bash", "", "", "s", 4), noon.AddMinutes(7));
+            Equal("turn goes on after a restart", 8.0, Current(restarted, noon.AddMinutes(8)).Time.TotalMinutes);
+            restarted.Apply(Create("SubagentStop", "", "", "a", "s", 5), noon.AddMinutes(9));
+            restarted.Apply(Create("Stop", "", "", "", "s", 6), noon.AddMinutes(10));
+            Equal("finished turn", 10.0, restarted.List(noon.AddMinutes(30), (app, since) => true)[0].Time.TotalMinutes);
+            closed.Restore(saved, (app, since) => false);
+            Equal("a closed window is forgotten", Mood.Idle, Current(closed, noon.AddMinutes(6)).Mood);
+            foreach (string damaged in new[] { "", "{", "[]", "5", "{\"All\":5}", "{\"All\":{\"s\":null},\"Hats\":{}}" })
+            {
+                closed.Restore(damaged, (app, since) => true);
+                Equal("damaged file " + damaged, Mood.Idle, Current(closed, noon.AddMinutes(6)).Mood);
+            }
+        }
+
+        // Lists the open sessions, those that need the user first
+        // Input: none
+        // Output: none
+        private static void CheckList()
+        {
+            Sessions sessions = new Sessions();
+            List<Status> list;
+
+            sessions.Apply(Create("Stop", "", "", "", "done", 1), Start);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "busy", 2), Start.AddSeconds(20));
+            sessions.Apply(Create("PermissionRequest", "Bash", "", "", "asks", 3), Start.AddSeconds(30));
+            sessions.Apply(Create("SessionEnd", "", "", "", "over", 4), Start.AddSeconds(40));
+            list = sessions.List(Start.AddSeconds(60), (app, since) => true);
+            Equal("list", "Waiting Working Idle", string.Join(" ", list.Select(status => status.Mood)));
+            Equal("closed windows are not listed", 0, sessions.List(Start.AddSeconds(60), (app, since) => false).Count);
+        }
+
+        // Works out until when the focus mode lasts
+        // Input: none
+        // Output: none
+        private static void CheckFocus()
+        {
+            DateTime day = new DateTime(2026, 3, 2, 14, 10, 0);
+
+            Equal("30 minutes", day.AddMinutes(30), FocusTime.EndOf(0, day));
+            Equal("1 hour", day.AddHours(1), FocusTime.EndOf(1, day));
+            Equal("until the evening", day.Date.AddHours(18), FocusTime.EndOf(2, day));
+            Equal("until midnight", day.Date.AddDays(1), FocusTime.EndOf(2, day.Date.AddHours(18)));
+            Equal("names by day", "30 minutes|1 hour|Until 18:00", string.Join("|", FocusTime.Options(day)));
+            Equal("name in the evening", "Until midnight", FocusTime.Options(day.Date.AddHours(20))[2]);
+            Equal("saved end", day, FocusTime.FromText(FocusTime.ToText(day)));
+            Equal("damaged end", DateTime.MinValue, FocusTime.FromText("soon"));
         }
 
         // Survives late messages and sessions that vanished
@@ -556,7 +642,7 @@ namespace ClaudeMascot
         {
             Pose[] poses = (Pose[])Enum.GetValues(typeof(Pose));
 
-            using (Bitmap sheet = new Bitmap(poses.Length * 2 * MascotArt.Width + 300, 2 * MascotArt.Height))
+            using (Bitmap sheet = new Bitmap(poses.Length * 2 * MascotArt.Width + 300, 3 * MascotArt.Height))
             using (Graphics graphics = Graphics.FromImage(sheet))
             {
                 graphics.Clear(Color.SteelBlue);
@@ -571,6 +657,12 @@ namespace ClaudeMascot
                 MascotArt.DrawAgents(graphics, Enumerable.Range(0, 6).Select(i => new AgentStatus { Look = i, Work = (Work)i }).ToList(), 1.2);
                 graphics.TranslateTransform(0, MascotArt.Height);
                 MascotArt.DrawAgents(graphics, Enumerable.Range(3, 3).Select(i => new AgentStatus { Look = i, Work = (Work)i }).ToList(), 1.7);
+                for (int i = 0; i < 20; i++)
+                {
+                    graphics.ResetTransform();
+                    graphics.TranslateTransform(i * MascotArt.Width, 2 * MascotArt.Height);
+                    MascotArt.Draw(graphics, Pose.Sit, 1.2, PointF.Empty, MascotArt.HatFor(i % 10, new DateTime(2026, i < 10 ? 12 : 6, 1)));
+                }
                 sheet.Save(path, ImageFormat.Png);
             }
         }

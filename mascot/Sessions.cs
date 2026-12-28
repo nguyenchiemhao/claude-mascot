@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Web.Script.Serialization;
 
 namespace ClaudeMascot
 {
@@ -76,7 +77,7 @@ namespace ClaudeMascot
         // Everything known about one session
         private class Session
         {
-            public readonly Dictionary<string, Agent> Agents = new Dictionary<string, Agent>();
+            public Dictionary<string, Agent> Agents = new Dictionary<string, Agent>();
             public Mood Mood;
             public Mood MoodBeforeWait;
             public string Folder = "";
@@ -96,6 +97,15 @@ namespace ClaudeMascot
             public bool HasEnded;
         }
 
+        // Everything that a restart must not lose
+        private class State
+        {
+            public DateTime LastCount;
+            public int LastNumber;
+            public Dictionary<string, int> Hats;
+            public Dictionary<string, Session> All;
+        }
+
         // One background helper of a session
         private class Agent
         {
@@ -110,20 +120,74 @@ namespace ClaudeMascot
             public long Order;
         }
 
-        // How many looks there are; more busy sessions than this repeat them
-        public const int SessionLooks = 5;
+        // How many looks there are; more projects than this repeat them
+        public const int SessionLooks = 10;
         private static readonly TimeSpan RestTime = TimeSpan.FromSeconds(7);
         private static readonly TimeSpan LeaveTime = TimeSpan.FromSeconds(10);
         private const double ShrinkSeconds = 0.6;
         private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
         private static readonly TimeSpan LongCommand = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan Forgotten = TimeSpan.FromHours(12);
-        private readonly Dictionary<string, Session> all = new Dictionary<string, Session>();
+        private Dictionary<string, Session> all = new Dictionary<string, Session>();
+
+        // Look of each project folder
+        private Dictionary<string, int> hats = new Dictionary<string, int>();
         private int lastNumber;
         private DateTime lastCount;
 
         // Totals of the current day
         public Day Today = new Day();
+
+        // Writes all sessions for the next start
+        // Input: none
+        // Output: text
+        public string ToText()
+        {
+            return new JavaScriptSerializer().Serialize(new State { LastCount = lastCount, LastNumber = lastNumber, Hats = hats, All = all });
+        }
+
+        // Reads what ToText wrote and forgets sessions whose window has closed
+        // Input: text, function that tells whether a program runs since a time
+        // Output: none
+        public void Restore(string text, Func<int, DateTime, bool> isOpen)
+        {
+            State state;
+
+            try
+            {
+                state = new JavaScriptSerializer().Deserialize<State>(text);
+            }
+            catch (ArgumentException)
+            {
+                return;
+            }
+            catch (InvalidOperationException)
+            {
+                return;
+            }
+            if (state == null || state.Hats == null || state.All == null || state.All.Values.Any(session => session == null || session.Agents == null))
+            {
+                return;
+            }
+            lastCount = state.LastCount;
+            lastNumber = state.LastNumber;
+            hats = state.Hats;
+            all = state.All.Where(item => isOpen(item.Value.App, item.Value.LastNews)).ToDictionary(item => item.Key, item => item.Value);
+        }
+
+        // Lists all open sessions, those that need the user first
+        // Input: current time, function that tells whether a program runs since a time
+        // Output: statuses
+        public List<Status> List(DateTime now, Func<int, DateTime, bool> isOpen)
+        {
+            return all.Values
+                .Where(session => !session.HasEnded && now - session.LastNews <= Forgotten && isOpen(session.App, session.LastNews))
+                .Select(session => new { session.LastNews, Status = StatusOf(session, now) })
+                .OrderByDescending(item => item.Status.Mood)
+                .ThenByDescending(item => item.LastNews)
+                .Select(item => item.Status)
+                .ToList();
+        }
 
         // Updates a session with one event
         // Input: event, current time
@@ -140,9 +204,9 @@ namespace ClaudeMascot
                 session = new Session { Number = ++lastNumber, StartedAt = now };
                 all.Add(hook.Session, session);
             }
-            ChooseLook(session, now);
             session.LastNews = now;
             session.Folder = hook.Folder;
+            session.Look = HatOf(hook.Folder);
             session.App = hook.App;
             FollowAgents(session, hook, now);
             FollowTools(session, hook, now);
@@ -398,30 +462,16 @@ namespace ClaudeMascot
             }
         }
 
-        // Gives a session a look: a new one avoids the looks of all open sessions,
-        // and one that comes back changes only if a busy session has its look
-        // Input: session, current time
-        // Output: none
-        private void ChooseLook(Session session, DateTime now)
+        // Finds the look of a project; a new one gets the look that is used least
+        // Input: folder
+        // Output: look
+        private int HatOf(string folder)
         {
-            List<int> busy;
-
-            if (session.Look >= 0 && IsBusy(StatusOf(session, now)))
+            if (!hats.ContainsKey(folder))
             {
-                return;
+                hats.Add(folder, Enumerable.Range(0, SessionLooks).OrderBy(look => hats.Values.Count(used => used == look)).First());
             }
-            busy = all.Values
-                .Where(other => other != session && IsBusy(StatusOf(other, now)))
-                .Select(other => other.Look)
-                .ToList();
-            if (session.Look < 0)
-            {
-                session.Look = FreeLook(all.Values.Where(other => other != session && !other.HasEnded).Select(other => other.Look));
-            }
-            if (session.Look >= SessionLooks || busy.Contains(session.Look))
-            {
-                session.Look = FreeLook(busy);
-            }
+            return hats[folder];
         }
 
         // Tells whether a session has a reason to be on the taskbar
