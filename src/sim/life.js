@@ -1,3 +1,4 @@
+import { PELLET_LIFE_SECONDS } from './food.js';
 import { SPECIES, TANK } from './species.js';
 import { between, clamp, createFish, fullLength, isAdult } from './tank.js';
 
@@ -18,7 +19,6 @@ const FRY_RATIO = 0.2;
 const NEWCOMER_RATIO = 0.5;
 const UNPAIRED_HOURS = 24;
 const EMPTY_HOURS = 1;
-const PELLET_LIFE_SECONDS = 120;
 
 const isAlive = (fish) => fish.deadSeconds === null;
 

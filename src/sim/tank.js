@@ -31,6 +31,16 @@ const pickTrait = (name, parents, random) => {
 export const fullLength = (fish) =>
   SPECIES[fish.species].adultLength * fish.sizeFactor;
 
+// Gives the direction a fish faces
+// Input: fish
+// Output: unit vector { x, y, z }
+export const headingOf = ({ velocity: { x, y, z } }) => {
+  const speed = Math.hypot(x, y, z);
+
+  if (speed < 1e-6) return { x: 1, y: 0, z: 0 };
+  return { x: x / speed, y: y / speed, z: z / speed };
+};
+
 // Tells whether a fish is grown enough to breed
 // Input: fish
 // Output: boolean
@@ -67,6 +77,7 @@ export const createFish = (tank, speciesId, options, random) => {
     velocity: { x: direction * species.maxSpeed * 0.2, y: 0, z: 0 },
     wander: between(random, 0, 2 * Math.PI),
     thrust: 0,
+    bursting: false,
     beatPhase: between(random, 0, 2 * Math.PI),
     bend: 0,
     deadSeconds: null,
