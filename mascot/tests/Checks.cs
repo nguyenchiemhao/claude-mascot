@@ -56,6 +56,11 @@ namespace ClaudeMascot
             CheckLeisure();
             CheckChat();
             CheckFistBump();
+            CheckSide();
+            CheckWork();
+            CheckHotkey();
+            CheckHello();
+            CheckPetting();
             CheckSun();
             if (args.Length > 0)
             {
@@ -497,19 +502,154 @@ namespace ClaudeMascot
             string pair;
 
             sessions.Apply(Create("UserPromptSubmit", "", "", "", "a", 1), Start);
-            Equal("nobody to bump with", "Type", PosesOfMinute(sessions, habits));
+            Equal("nobody to bump with", "Think", PosesOfMinute(sessions, habits));
             sessions.Apply(Create("UserPromptSubmit", "", "", "", "b", 2), Start);
             pair = PosesOfMinute(sessions, habits);
-            Equal("both bump at once, and mostly work", "BumpLeft BumpRight,Type Type", pair);
+            Equal("both bump at once, and mostly work", "BumpLeft BumpRight,Think Think", pair);
             Equal("not for long", true, Enumerable.Range(0, 60).Count(second => sessions.Visible(Start.AddSeconds(second), 5)[0].Clap != 0) <= 8);
             sessions.Apply(Create("UserPromptSubmit", "", "", "", "c", 3), Start);
-            Equal("the middle one takes turns", "BumpLeft BumpRight Type,Type BumpLeft BumpRight,Type Type Type", PosesOfMinute(sessions, habits));
+            Equal("the middle one takes turns", "BumpLeft BumpRight Think,Think BumpLeft BumpRight,Think Think Think", PosesOfMinute(sessions, habits));
             sessions.Apply(Create("PermissionRequest", "Bash", "", "", "b", 4), Start);
-            Equal("does not disturb a question", "Type Wave Type", PosesOfMinute(sessions, habits));
+            Equal("does not disturb a question", "Think Wave Think", PosesOfMinute(sessions, habits));
             sessions.Apply(Create("PostToolUse", "Bash", "", "", "b", 5), Start);
             sessions.Apply(Create("SubagentStart", "", "", "x", "b", 6), Start);
-            Equal("does not disturb a director", "Type Direct Type", PosesOfMinute(sessions, habits));
+            Equal("does not disturb a director", "Think Direct Think", PosesOfMinute(sessions, habits));
             Equal("feet on the ground", 0f, MascotArt.LiftOf(Pose.BumpLeft, 0.35));
+        }
+
+        // Turns the row around at the left end of the taskbar
+        // Input: none
+        // Output: none
+        private static void CheckSide()
+        {
+            Sessions sessions = new Sessions();
+            List<Status> shown;
+
+            Equal("right at first", false, Settings.FromText("").IsLeft);
+            Equal("left is saved", true, Settings.FromText("Side=Left").IsLeft);
+            foreach (string name in new[] { "a", "b", "c" })
+            {
+                HookEvent hook = Create("Stop", "", "", "", name, 1);
+
+                hook.Folder = name;
+                sessions.Apply(hook, Start);
+            }
+            Equal("oldest first", "a b c", string.Join(" ", sessions.Visible(Start, 5).Select(status => status.Folder)));
+            shown = sessions.Visible(Start, 5, true);
+            Equal("the other way round", "c b a", string.Join(" ", shown.Select(status => status.Folder)));
+            Equal("still clap towards each other", "-1 1 0", string.Join(" ", shown.Select(status => status.Clap)));
+        }
+
+        // Shows what the session itself is doing
+        // Input: none
+        // Output: none
+        private static void CheckWork()
+        {
+            Sessions sessions = new Sessions();
+            Habits habits = new Habits(new Random(3));
+            Func<double, Pose> poseAt = seconds => habits.Next(Current(sessions, Start.AddSeconds(seconds)), seconds, 14);
+
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
+            Equal("thinks first", Pose.Think, poseAt(1));
+            sessions.Apply(Create("PreToolUse", "Grep", "", "", "s", 2), Start.AddSeconds(2));
+            Equal("searches", Pose.Search, poseAt(30));
+            sessions.Apply(Create("PostToolUse", "Grep", "", "", "s", 3), Start.AddSeconds(30));
+            Equal("for a moment longer", Pose.Search, poseAt(32));
+            Equal("then thinks again", Pose.Think, poseAt(34));
+            sessions.Apply(Create("PreToolUse", "Edit", "", "", "s", 4), Start.AddSeconds(35));
+            Equal("writes", Pose.Write, poseAt(36));
+            sessions.Apply(Create("PreToolUse", "Bash", "", "", "s", 5), Start.AddSeconds(37));
+            Equal("types a command", Pose.Type, poseAt(38));
+            sessions.Apply(Create("PreToolUse", "Read", "", "x", "s", 6), Start.AddSeconds(39));
+            sessions.Apply(Create("SubagentStop", "", "", "x", "s", 7), Start.AddSeconds(40));
+            Equal("the tool of an agent is its own", Pose.Type, poseAt(41));
+            sessions.Apply(Create("Stop", "", "", "", "s", 8), Start.AddSeconds(42));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 9), Start.AddSeconds(43));
+            Equal("a new turn forgets the last tool", Pose.Think, poseAt(44));
+        }
+
+        // Reads the hotkey, and finds the session that it opens
+        // Input: none
+        // Output: none
+        private static void CheckHotkey()
+        {
+            Sessions sessions = new Sessions();
+            uint modifiers;
+            uint key;
+
+            Equal("a hotkey at first", true, Settings.FromText("").TryGetHotkey(out modifiers, out key));
+            Equal("Ctrl+Alt", 3u, modifiers);
+            Equal("J", (uint)'J', key);
+            Equal("a function key", true, Settings.FromText("Hotkey=Ctrl+Shift+F12").TryGetHotkey(out modifiers, out key));
+            Equal("Ctrl+Shift", 6u, modifiers);
+            Equal("F12", 0x7Bu, key);
+            Equal("no hotkey", false, Settings.FromText("Hotkey=Off").TryGetHotkey(out modifiers, out key));
+
+            sessions.Apply(Named("UserPromptSubmit", "", "busy", 1), Start);
+            Equal("nobody waits", null, sessions.NextWaiting(Start, (app, time) => true));
+            sessions.Apply(Named("PreToolUse", "mcp__ccd_turn__wrap_up", "next", 2), Start);
+            sessions.Apply(Named("Stop", "", "next", 3), Start);
+            Equal("a question about the next step", "next", sessions.NextWaiting(Start.AddMinutes(1), (app, time) => true).Folder);
+            sessions.Apply(Named("PermissionRequest", "Bash", "late", 4), Start.AddMinutes(3));
+            sessions.Apply(Named("PermissionRequest", "Bash", "later", 5), Start.AddMinutes(4));
+            Equal("work that stands still comes first", "late", sessions.NextWaiting(Start.AddMinutes(5), (app, time) => true).Folder);
+            sessions.Apply(Named("PostToolUse", "Bash", "late", 7), Start.AddMinutes(6));
+            Equal("then the next one", "later", sessions.NextWaiting(Start.AddMinutes(6), (app, time) => true).Folder);
+            Equal("closed windows do not count", null, sessions.NextWaiting(Start.AddMinutes(6), (app, time) => false));
+        }
+
+        // Creates an event of a session whose folder has the same name
+        // Input: event name, tool, session, order
+        // Output: event
+        private static HookEvent Named(string name, string tool, string session, long order)
+        {
+            HookEvent hook = Create(name, tool, "", "", session, order);
+
+            hook.Folder = session;
+            hook.Question = tool.EndsWith("wrap_up") ? "Push it?" : "";
+            return hook;
+        }
+
+        // Lets the others wave when a session arrives
+        // Input: none
+        // Output: none
+        private static void CheckHello()
+        {
+            Sessions sessions = new Sessions();
+            Habits habits = new Habits(new Random(3));
+            Func<double, string> posesAt = seconds => string.Join(" ", sessions.Visible(Start.AddSeconds(seconds), 5).Select(status => habits.Next(status, seconds, 14)));
+
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "a", 1), Start);
+            Equal("nobody to greet", "Think", posesAt(1));
+            sessions.Apply(Create("PreToolUse", "Bash", "", "", "a", 2), Start.AddSeconds(9));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "b", 3), Start.AddSeconds(10));
+            Equal("both wave", "Hello Hello", posesAt(11));
+            Equal("face to face", "-1 1", string.Join(" ", sessions.Visible(Start.AddSeconds(11), 5).Select(status => status.Facing)));
+            Equal("then back to work", "Type Think", posesAt(14));
+            sessions.Apply(Create("Stop", "", "", "", "b", 4), Start.AddSeconds(20));
+            Equal("rests", "Type Coffee", posesAt(28));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "b", 5), Start.AddSeconds(29));
+            Equal("one that was still here is not new", false, posesAt(30.5).Contains("Hello"));
+            sessions.Apply(Create("PermissionRequest", "Bash", "", "", "a", 6), Start.AddSeconds(40));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "c", 7), Start.AddSeconds(41));
+            Equal("one that needs the user goes on waving", "Wave Hello Hello", posesAt(42));
+        }
+
+        // Finds the cat under the mouse, and lets it meow
+        // Input: none
+        // Output: none
+        private static void CheckPetting()
+        {
+            byte[] meow = Chime.CreateMeow(0.2);
+
+            Equal("no cat yet", false, CatArt.IsAt(105, 160, 10, 0));
+            Equal("strokes the sitting cat", true, CatArt.IsAt(105, 160, 72, 0));
+            Equal("but not the air above", false, CatArt.IsAt(105, 60, 72, 0));
+            Equal("nor the mascot", false, CatArt.IsAt(290, 160, 72, 0));
+            Equal("finds it on its way in", true, CatArt.IsAt(-200, 160, 61.6, 240));
+            Equal("not where it will sit", false, CatArt.IsAt(105, 160, 61.6, 240));
+            Equal("a short meow", true, meow.Length > 44 + 0.3 * 88200 && meow.Length < 44 + 88200);
+            Equal("that can be heard", true, Enumerable.Range(0, (meow.Length - 44) / 2).Max(i => Math.Abs((int)BitConverter.ToInt16(meow, 44 + i * 2))) > 6000);
         }
 
         // Lists what the mascots do together within a minute
@@ -518,7 +658,7 @@ namespace ClaudeMascot
         private static string PosesOfMinute(Sessions sessions, Habits habits)
         {
             return string.Join(",", Enumerable.Range(0, 60)
-                .Select(second => string.Join(" ", sessions.Visible(Start.AddSeconds(second), 5).Select(status => habits.Next(status, second, 14))))
+                .Select(second => string.Join(" ", sessions.Visible(Start.AddSeconds(second + 5), 5).Select(status => habits.Next(status, second, 14))))
                 .Distinct()
                 .OrderBy(poses => poses, StringComparer.Ordinal));
         }
@@ -992,7 +1132,7 @@ namespace ClaudeMascot
             Equal("waves at first", Pose.Wave, habits.Next(Current(sessions, Start.AddSeconds(119)), 1, 14));
             Equal("begs after two minutes", Pose.Beg, habits.Next(Current(sessions, Start.AddSeconds(121)), 2, 14));
             sessions.Apply(Create("PostToolUse", "Bash", "", "", "s", 4), Start.AddSeconds(130));
-            Equal("works after the answer", Pose.Type, habits.Next(Current(sessions, Start.AddSeconds(130)), 3, 14));
+            Equal("works after the answer", Pose.Think, habits.Next(Current(sessions, Start.AddSeconds(130)), 3, 14));
             Equal("rings again", Mood.Waiting, sessions.Apply(Create("PermissionRequest", "Bash", "", "", "s", 5), Start.AddSeconds(140)));
             Equal("a new wait starts calm", Pose.Wave, habits.Next(Current(sessions, Start.AddSeconds(150)), 4, 14));
         }

@@ -19,6 +19,9 @@ namespace ClaudeMascot
         private const int AwakeFrameMs = 50;
         private const int AsleepFrameMs = 150;
         private const double GreetSeconds = 1.6;
+        private const double StrokeSeconds = 3;
+        private const int HotkeyId = 1;
+        private const double NoticeSeconds = 2.5;
         private const int MostSessions = 5;
         private const int AgentsOverlap = 12;
         // Room for the text above a single small mascot, and for a question
@@ -41,20 +44,28 @@ namespace ClaudeMascot
         private readonly Timer breakTimer = new Timer { Interval = 1000 };
         private readonly SkyWindow sky;
         private readonly NotifyIcon tray = new NotifyIcon();
-        private double fromRight;
+        // Distance from the end of the taskbar that the user has chosen
+        private double fromSide;
         private double greetUntil;
         private int dragStart;
-        private double dragFromRight;
+        private double dragFromSide;
         private bool isPressed;
         private bool isDragged;
         private List<Status> frame = new List<Status>();
         private Point framePosition;
         private float frameScale = 1;
         private int frameWidth;
+        // Right edge of the first mascot
+        private float frameRight;
         // What the mascots say on their own: the middle, the jump and the text of each
         private readonly List<Tuple<float, float, string>> bubbles = new List<Tuple<float, float, string>>();
         // When the mascot last had something to do
         private double lastBusy;
+        // Until when the cat enjoys a stroke
+        private double strokedUntil;
+        // Answer to the hotkey when there is nothing to open
+        private string notice = "";
+        private double noticeUntil;
 
         // What the user has chosen in the menu
         public readonly Settings Settings = Settings.FromText(ReadSaved(SettingsFile));
@@ -82,7 +93,7 @@ namespace ClaudeMascot
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None;
             Location = Screen.PrimaryScreen.Bounds.Location;
-            double.TryParse(ReadSaved(PlaceFile), NumberStyles.Float, CultureInfo.InvariantCulture, out fromRight);
+            double.TryParse(ReadSaved(PlaceFile), NumberStyles.Float, CultureInfo.InvariantCulture, out fromSide);
             sessions.Today = Day.FromText(ReadSaved(DayFile));
             sessions.Restore(ReadSaved(StateFile), AppWindow.IsRunning);
             FocusEnd = FocusTime.FromText(ReadSaved(FocusFile));
@@ -131,7 +142,46 @@ namespace ClaudeMascot
             timer.Start();
         }
 
-        // Receives hook events and refuses focus
+        // Asks Windows for the hotkey as soon as there is a window
+        // Input: event
+        // Output: none
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UseHotkey();
+        }
+
+        // Replaces the hotkey by the chosen one, and tells when another app has it
+        // Input: none
+        // Output: none
+        private void UseHotkey()
+        {
+            uint modifiers;
+            uint key;
+
+            Native.UnregisterHotKey(Handle, HotkeyId);
+            if (Settings.TryGetHotkey(out modifiers, out key) && !Native.RegisterHotKey(Handle, HotkeyId, modifiers | Native.MOD_NOREPEAT, key))
+            {
+                Log.Write("Hotkey " + Settings.Hotkey.Value + " failed: " + Marshal.GetLastWin32Error());
+                tray.ShowBalloonTip(5000, "Claude Mascot", Settings.Hotkey.Value + " belongs to another app. Choose another hotkey in this menu.", ToolTipIcon.Warning);
+            }
+        }
+
+        // Opens the session that has waited longest for the user
+        // Input: none
+        // Output: none
+        private void OpenNextWaiting()
+        {
+            Status status = sessions.NextWaiting(DateTime.UtcNow, AppWindow.IsRunning);
+
+            if (status == null || !AppWindow.Open(status))
+            {
+                notice = status == null ? "Nobody waits for you" : "No window for " + status.Folder;
+                noticeUntil = clock.Elapsed.TotalSeconds + NoticeSeconds;
+            }
+        }
+
+        // Receives hook events and the hotkey, and refuses focus
         // Input: message
         // Output: none
         protected override void WndProc(ref Message message)
@@ -140,6 +190,11 @@ namespace ClaudeMascot
             {
                 Receive((Native.CopyData)message.GetLParam(typeof(Native.CopyData)));
                 message.Result = new IntPtr(1);
+                return;
+            }
+            if (message.Msg == Native.WM_HOTKEY)
+            {
+                OpenNextWaiting();
                 return;
             }
             if (message.Msg == Native.WM_MOUSEACTIVATE)
@@ -161,7 +216,7 @@ namespace ClaudeMascot
                 isPressed = true;
                 isDragged = false;
                 dragStart = Cursor.Position.X;
-                dragFromRight = fromRight;
+                dragFromSide = fromSide;
             }
         }
 
@@ -176,13 +231,13 @@ namespace ClaudeMascot
             if (isPressed && (isDragged || Math.Abs(moved) > DragThreshold))
             {
                 isDragged = true;
-                fromRight = dragFromRight - moved / GetScale();
+                fromSide = dragFromSide + (Settings.IsLeft ? moved : -moved) / GetScale();
                 ShowFrame();
             }
         }
 
         // Ends a drag. A click on a mascot or its agents opens their session; the
-        // idle mascot only greets.
+        // idle mascot only greets, and the cat likes it.
         // Input: event
         // Output: none
         protected override void OnMouseUp(MouseEventArgs e)
@@ -197,10 +252,15 @@ namespace ClaudeMascot
                 return;
             }
             isPressed = false;
+            if (!isDragged && IsCatUnderMouse())
+            {
+                StrokeCat();
+                return;
+            }
             habits.Touch(clock.Elapsed.TotalSeconds);
             if (isDragged)
             {
-                Save(PlaceFile, fromRight.ToString(CultureInfo.InvariantCulture));
+                Save(PlaceFile, fromSide.ToString(CultureInfo.InvariantCulture));
             }
             else
             {
@@ -210,6 +270,32 @@ namespace ClaudeMascot
                     return;
                 }
                 greetUntil = clock.Elapsed.TotalSeconds + GreetSeconds;
+            }
+            ShowFrame();
+        }
+
+        // Tells whether the mouse is on the cat
+        // Input: none
+        // Output: boolean
+        private bool IsCatUnderMouse()
+        {
+            float x = (Cursor.Position.X - framePosition.X) / frameScale;
+            float y = (Cursor.Position.Y - framePosition.Y) / frameScale;
+
+            // The cat counts from its own side, and the area of the mascot is LeastWidth.
+            x = Settings.IsLeft ? LeastWidth - x : x - frameWidth + LeastWidth;
+            return CatArt.IsAt(x, y, clock.Elapsed.TotalSeconds - lastBusy, frameWidth - LeastWidth);
+        }
+
+        // Lets the cat meow and show hearts
+        // Input: none
+        // Output: none
+        private void StrokeCat()
+        {
+            strokedUntil = clock.Elapsed.TotalSeconds + StrokeSeconds;
+            if (Settings.Sound.Value != "Off" && !IsFocusOn)
+            {
+                Chime.PlayFile(Chime.CreateMeow(Settings.Loudness));
             }
             ShowFrame();
         }
@@ -311,6 +397,14 @@ namespace ClaudeMascot
             {
                 Chime.Play(Settings.Sound.Value, Settings.Loudness, Settings.Cheer.Value);
             }
+            if (setting == Settings.Side)
+            {
+                GoToCorner();
+            }
+            if (setting == Settings.Hotkey)
+            {
+                UseHotkey();
+            }
             if (setting == Settings.Rest)
             {
                 habits.Favourite = Settings.RestPose;
@@ -318,12 +412,12 @@ namespace ClaudeMascot
             }
         }
 
-        // Moves the mascots back to the right end of the taskbar
+        // Moves the mascots back to their end of the taskbar
         // Input: none
         // Output: none
         public void GoToCorner()
         {
-            fromRight = 0;
+            fromSide = 0;
             Save(PlaceFile, "0");
         }
 
@@ -346,23 +440,25 @@ namespace ClaudeMascot
             sky.Visible = !hidden && sky.IsWanted;
         }
 
-        // Draws all mascots for this moment, the first one on the right
+        // Draws all mascots for this moment, from right to left
         // Input: none
         // Output: none
         private void ShowFrame()
         {
             double seconds = clock.Elapsed.TotalSeconds;
-            List<Status> shown = sessions.Visible(DateTime.UtcNow, MostSessions);
+            List<Status> shown = sessions.Visible(DateTime.UtcNow, MostSessions, Settings.IsLeft);
             float screenScale = GetScale();
             float scale = screenScale * MascotArt.Zoom * Settings.Scale;
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            int skyWidth = Math.Max(LeastWidth, shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count)));
+            int rowWidth = shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count));
+            int skyWidth = Math.Max(LeastWidth, rowWidth);
             int width = shown.Any(status => status.Question != "") ? Math.Max(QuestionWidth, skyWidth) : skyWidth;
             Size size = new Size((int)Math.Ceiling(width * scale), (int)Math.Ceiling(MascotArt.Height * scale));
-            double place = Math.Max(0, Math.Min(fromRight, (area.Width - size.Width) / screenScale));
-            Point position = new Point(area.Right - size.Width - (int)(place * screenScale), area.Bottom - size.Height);
+            double place = Math.Max(0, Math.Min(fromSide, (area.Width - size.Width) / screenScale));
+            int left = Settings.IsLeft ? area.Left + (int)(place * screenScale) : area.Right - size.Width - (int)(place * screenScale);
+            Point position = new Point(left, area.Bottom - size.Height);
             bool isAsleep = false;
-            float x = width;
+            float x = Settings.IsLeft ? rowWidth : width;
             Gear gear = sky.Gear;
             bool isBreakDue = breaks.IsDue && !IsFocusOn && Settings.Break.Value != Settings.NoBreak;
             // A mascot that waits for the user goes on waving.
@@ -372,6 +468,7 @@ namespace ClaudeMascot
             framePosition = position;
             frameScale = scale;
             frameWidth = width;
+            frameRight = x;
             bubbles.Clear();
             if (shown.Count > 1 || shown[0].Mood != Mood.Idle || shown[0].Agents.Count > 0)
             {
@@ -390,14 +487,17 @@ namespace ClaudeMascot
                     }
                     graphics.ResetTransform();
                     graphics.ScaleTransform(scale, scale);
-                    graphics.TranslateTransform(width - LeastWidth, 0);
-                    CatArt.Draw(graphics, seconds - lastBusy, sky.Season, width - LeastWidth);
-                    graphics.TranslateTransform(LeastWidth - width, 0);
+                    // The cat comes from the open side.
+                    graphics.TranslateTransform(Settings.IsLeft ? LeastWidth : width - LeastWidth, 0);
+                    graphics.ScaleTransform(Settings.IsLeft ? -1 : 1, 1);
+                    CatArt.Draw(graphics, seconds - lastBusy, sky.Season, width - LeastWidth, seconds < strokedUntil);
+                    graphics.ResetTransform();
+                    graphics.ScaleTransform(scale, scale);
                     DrawText(graphics);
                 }
                 Native.Present(Handle, picture, position);
             }
-            position.X += (int)((width - skyWidth) * scale);
+            position.X += Settings.IsLeft ? 0 : (int)((width - skyWidth) * scale);
             sky.ShowFrame(position, (int)Math.Ceiling(skyWidth * scale), scale, seconds);
             timer.Interval = isAsleep && shown.Count == 1 && !sky.IsWanted ? AsleepFrameMs : AwakeFrameMs;
         }
@@ -479,7 +579,11 @@ namespace ClaudeMascot
 
             if (status == null)
             {
-                if (bubbles.Count > 0)
+                if (clock.Elapsed.TotalSeconds < noticeUntil)
+                {
+                    MascotArt.DrawBubble(graphics, notice, frameRight - MascotArt.Width / 2f, frameWidth, 0);
+                }
+                else if (bubbles.Count > 0)
                 {
                     Tuple<float, float, string> bubble = bubbles[(int)(clock.Elapsed.TotalSeconds / BubbleSeconds) % bubbles.Count];
 
@@ -501,7 +605,7 @@ namespace ClaudeMascot
         {
             float x = (Cursor.Position.X - framePosition.X) / frameScale;
             float y = (Cursor.Position.Y - framePosition.Y) / frameScale;
-            float left = frameWidth;
+            float left = frameRight;
             float right;
             int place;
             List<AgentStatus> agents;

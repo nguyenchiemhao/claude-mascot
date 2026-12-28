@@ -143,14 +143,24 @@ namespace ClaudeMascot
                     DrawFigure(graphics, stance);
                     DrawKeyboard(graphics, time);
                     break;
+                case Pose.Search:
+                    DrawWork(graphics, stance, Work.Search, time);
+                    break;
+                case Pose.Write:
+                    DrawWork(graphics, stance, Work.Write, time);
+                    break;
+                case Pose.Think:
+                    DrawWork(graphics, stance, Work.Think, time);
+                    break;
                 case Pose.Wave:
                     stance.LeftArm = -48 + Wave(time, 0.6) * 24;
                     stance.Lift = Math.Abs(Wave(time, 1.2)) * 2;
                     DrawFigure(graphics, stance);
                     DrawAlert(graphics, time);
                     break;
+                case Pose.Hello:
                 case Pose.Bye:
-                    stance.Eyes = Eyes.Happy;
+                    stance.Eyes = pose == Pose.Bye ? Eyes.Happy : stance.Eyes;
                     stance.LeftArm = -48 + Wave(time, 0.6) * 24;
                     DrawFigure(graphics, stance);
                     break;
@@ -313,10 +323,19 @@ namespace ClaudeMascot
         // Output: none
         private static void DrawAgent(Graphics graphics, AgentStatus agent, double time)
         {
-            float sweep = Wave(time, 1.8);
             Stance stance = new Stance { Eyes = time % 3.7 < 0.14 ? Eyes.Closed : Eyes.Open, Lift = Math.Abs(Wave(time, 1)) * 2, Look = agent.Look % AgentLooks };
 
-            switch (agent.Work)
+            DrawWork(graphics, stance, agent.Work, time);
+        }
+
+        // Draws a mascot with the tool of its work
+        // Input: graphics, stance to change, work, time
+        // Output: none
+        private static void DrawWork(Graphics graphics, Stance stance, Work work, double time)
+        {
+            float sweep = Wave(time, 1.8);
+
+            switch (work)
             {
                 case Work.Type:
                     stance.HasArms = false;
@@ -345,7 +364,7 @@ namespace ClaudeMascot
                     break;
             }
             DrawFigure(graphics, stance);
-            switch (agent.Work)
+            switch (work)
             {
                 case Work.Type:
                     DrawKeyboard(graphics, time);
@@ -879,9 +898,9 @@ namespace ClaudeMascot
         }
 
         // Draws letters or notes that rise from the mascot
-        // Input: graphics, text, time
+        // Input: graphics, text, time, colour or null for white
         // Output: none
-        public static void DrawRising(Graphics graphics, string text, double time)
+        public static void DrawRising(Graphics graphics, string text, double time, Color? color = null)
         {
             float phase;
 
@@ -891,7 +910,7 @@ namespace ClaudeMascot
                 using (FontFamily family = new FontFamily("Segoe UI Symbol"))
                 using (GraphicsPath letter = new GraphicsPath())
                 using (Pen edge = new Pen(Color.FromArgb((int)(200 * (1 - phase)), 60, 50, 60), 3) { LineJoin = LineJoin.Round })
-                using (Brush fill = new SolidBrush(Color.FromArgb((int)(255 * (1 - phase)), Color.White)))
+                using (Brush fill = new SolidBrush(Color.FromArgb((int)(255 * (1 - phase)), color ?? Color.White)))
                 {
                     letter.AddString(text, family, (int)FontStyle.Regular, 18 + phase * 12, new PointF(24 + phase * 14, -76 - phase * 48), StringFormat.GenericDefault);
                     graphics.DrawPath(edge, letter);

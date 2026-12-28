@@ -25,6 +25,10 @@ namespace ClaudeMascot
         Bye,
         BumpLeft,
         BumpRight,
+        Hello,
+        Search,
+        Write,
+        Think,
     }
 
     // Decides what the mascot does, including how it spends its free time.
@@ -72,6 +76,12 @@ namespace ClaudeMascot
         {
             bool isFree = status.Mood == Mood.Idle || status.Mood == Mood.Working;
 
+            if (status.IsGreeting)
+            {
+                activity = Pose.Sit;
+                nextChange = seconds + SitSeconds;
+                return Pose.Hello;
+            }
             if (status.Mood != Mood.Idle || status.Agents.Count > 0)
             {
                 activity = Pose.Sit;
@@ -92,7 +102,7 @@ namespace ClaudeMascot
                 {
                     return Pose.Beg;
                 }
-                return isFree && status.RunningAgents > 0 ? Pose.Direct : PoseFor(status.Mood);
+                return isFree && status.RunningAgents > 0 ? Pose.Direct : status.Mood == Mood.Working ? PoseFor(status.Work) : PoseFor(status.Mood);
             }
             if (status.Leisure != Leisure.None)
             {
@@ -150,15 +160,31 @@ namespace ClaudeMascot
             return hour < 18 ? DayRests : EveningRests;
         }
 
-        // Matches a pose to what Claude is doing
+        // Matches a pose to the work of a session
+        // Input: work
+        // Output: pose
+        private static Pose PoseFor(Work work)
+        {
+            switch (work)
+            {
+                case Work.Think:
+                    return Pose.Think;
+                case Work.Search:
+                    return Pose.Search;
+                case Work.Write:
+                    return Pose.Write;
+                default:
+                    return Pose.Type;
+            }
+        }
+
+        // Matches a pose to what has happened to Claude
         // Input: mood
         // Output: pose
         private static Pose PoseFor(Mood mood)
         {
             switch (mood)
             {
-                case Mood.Working:
-                    return Pose.Type;
                 case Mood.Waiting:
                     return Pose.Wave;
                 case Mood.Done:

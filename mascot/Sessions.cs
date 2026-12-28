@@ -16,7 +16,7 @@ namespace ClaudeMascot
         Waiting,
     }
 
-    // What an agent is busy with
+    // What an agent or a session is busy with
     internal enum Work
     {
         Think,
@@ -60,6 +60,9 @@ namespace ClaudeMascot
         public int Look = -1;
         public TimeSpan Time = TimeSpan.Zero;
 
+        // What the session itself is busy with while it works
+        public Work Work = Work.Type;
+
         // Process whose window shows the session, 0 when unknown
         public int App = 0;
 
@@ -90,10 +93,16 @@ namespace ClaudeMascot
         // 1 for full size, less in the last moment before it leaves
         public float Size = 1;
 
+        // True just after it came to the taskbar
+        public bool IsNewcomer = false;
+
+        // True while it waves to a newcomer, or is one
+        public bool IsGreeting = false;
+
         // True for the one that speaks in a chat
         public bool IsTalking = false;
 
-        // Side of the one it talks to: -1 left, 1 right, 0 nobody
+        // Side of the one it talks or waves to: -1 left, 1 right, 0 nobody
         public int Facing = 0;
 
         // True while the news is fresh enough to show it unasked
@@ -129,6 +138,7 @@ namespace ClaudeMascot
         private static readonly TimeSpan LongWork = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan PartyTime = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan QuestionTime = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan HelloTime = TimeSpan.FromSeconds(3);
         private static readonly TimeSpan BumpRound = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan BumpTime = TimeSpan.FromSeconds(3);
         private static readonly TimeSpan CoffeeTime = TimeSpan.FromSeconds(20);
@@ -155,6 +165,10 @@ namespace ClaudeMascot
             [ScriptIgnore]
             public DateTime? LeaveAt;
 
+            // When it came to the taskbar
+            [ScriptIgnore]
+            public DateTime? ArrivedAt;
+
             // End of the talk with other resting sessions
             [ScriptIgnore]
             public DateTime? ChatUntil;
@@ -162,6 +176,7 @@ namespace ClaudeMascot
             public DateTime WaitingSince;
             public DateTime ToolNews;
             public int RunningTools;
+            public string Tool = "";
             public DateTime StartedAt;
             public DateTime? StoppedAt;
             public int App;
@@ -257,12 +272,36 @@ namespace ClaudeMascot
         public List<Status> List(DateTime now, Func<int, DateTime, bool> isOpen)
         {
             return all.Values
-                .Where(session => !session.HasEnded && now - session.LastNews <= Forgotten && isOpen(session.App, session.LastNews))
+                .Where(session => IsOpen(session, now, isOpen))
                 .Select(session => new { session.LastNews, Status = StatusOf(session, now) })
                 .OrderByDescending(item => item.Status.Mood)
                 .ThenByDescending(item => item.LastNews)
                 .Select(item => item.Status)
                 .ToList();
+        }
+
+        // Finds the session that has waited longest for the user
+        // Input: current time, function that tells whether a program runs since a time
+        // Output: status, null when nobody waits
+        public Status NextWaiting(DateTime now, Func<int, DateTime, bool> isOpen)
+        {
+            return all.Values
+                .Where(session => IsOpen(session, now, isOpen))
+                .Select(session => new { session.Since, session.WaitingSince, Status = StatusOf(session, now) })
+                .Where(item => item.Status.Mood == Mood.Waiting || item.Status.Question != "")
+                .OrderByDescending(item => item.Status.Mood == Mood.Waiting)
+                .ThenBy(item => item.Status.Mood == Mood.Waiting ? item.WaitingSince : item.Since)
+                .Select(item => item.Status)
+                .FirstOrDefault();
+        }
+
+        // Tells whether the user can still go to a session
+        // Input: session, current time, function that tells whether a program runs
+        // since a time
+        // Output: boolean
+        private static bool IsOpen(Session session, DateTime now, Func<int, DateTime, bool> isOpen)
+        {
+            return !session.HasEnded && now - session.LastNews <= Forgotten && isOpen(session.App, session.LastNews);
         }
 
         // Updates a session with one event
@@ -311,6 +350,10 @@ namespace ClaudeMascot
             // Background agents may go on after the turn; Claude reports back after them.
             isAllDone = mood == Mood.Done && session.Mood != Mood.Done && !HasRunningAgents(session, now);
             FollowClock(session, mood.Value, now);
+            if (mood == Mood.Working && !IsBusy(StatusOf(session, now)))
+            {
+                session.ArrivedAt = now;
+            }
             session.Order = hook.Order;
             session.HasEnded = hook.Name == "SessionEnd";
             session.Mood = mood.Value;
@@ -320,9 +363,10 @@ namespace ClaudeMascot
         }
 
         // Lists the sessions to show, oldest first so that nobody changes places
-        // Input: current time, how many fit
-        // Output: at least one status; a single idle one when nothing happens
-        public List<Status> Visible(DateTime now, int most)
+        // Input: current time, how many fit, whether the oldest stands on the left
+        // Output: at least one status, from right to left; a single idle one when
+        // nothing happens
+        public List<Status> Visible(DateTime now, int most, bool isReversed = false)
         {
             List<Status> shown;
 
@@ -345,7 +389,12 @@ namespace ClaudeMascot
             {
                 shown.Add(new Status());
             }
+            if (isReversed)
+            {
+                shown.Reverse();
+            }
             PairUp(shown);
+            GreetNewcomer(shown);
             BumpFists(shown, now);
             FindCompany(shown, now);
             return shown;
@@ -471,9 +520,11 @@ namespace ClaudeMascot
                 Question = QuestionOf(session, mood, now),
                 IsNew = now - newsSince <= NewsTime,
                 Leisure = LeisureOf(session, now),
+                IsNewcomer = now - session.ArrivedAt < HelloTime,
                 Size = session.LeaveAt == null ? 1 : SizeBefore(session.LeaveAt.Value + ByeTime - now),
                 IsUrgent = mood == Mood.Waiting && now - session.WaitingSince >= Patience,
                 IsStuck = IsStuck(session, now),
+                Work = WorkWith(session.Tool, session.RunningTools > 0, now - session.ToolNews),
                 IsParty = isParty && mood == Mood.Done,
                 Folder = session.Folder,
                 Look = session.Look,
@@ -578,6 +629,27 @@ namespace ClaudeMascot
             }
         }
 
+        // Lets a session that has just come and all who have a hand free wave
+        // Input: sessions to show
+        // Output: none
+        private static void GreetNewcomer(List<Status> shown)
+        {
+            int newcomer = shown.FindIndex(status => status.IsNewcomer && CanBump(status));
+            List<int> friends = Enumerable.Range(0, shown.Count).Where(i => i != newcomer && (CanBump(shown[i]) || (shown[i].Mood == Mood.Idle && shown[i].RunningAgents == 0 && shown[i].Leisure != Leisure.Bye))).ToList();
+
+            if (newcomer < 0 || friends.Count == 0)
+            {
+                return;
+            }
+            shown[newcomer].IsGreeting = true;
+            shown[newcomer].Facing = friends.Last() > newcomer ? -1 : 1;
+            foreach (int friend in friends)
+            {
+                shown[friend].IsGreeting = true;
+                shown[friend].Facing = friend < newcomer ? -1 : 1;
+            }
+        }
+
         // Lets neighbours at work bump fists now and then. With more than two, the
         // pairs change every time.
         // Input: sessions to show, current time
@@ -606,7 +678,7 @@ namespace ClaudeMascot
         // Output: boolean
         private static bool CanBump(Status status)
         {
-            return status.Mood == Mood.Working && status.RunningAgents == 0 && !status.IsStuck;
+            return status.Mood == Mood.Working && status.RunningAgents == 0 && !status.IsStuck && !status.IsGreeting;
         }
 
         // Counts the tools that the session itself is running
@@ -623,10 +695,14 @@ namespace ClaudeMascot
             {
                 case "PreToolUse":
                     session.RunningTools++;
+                    session.Tool = hook.Tool;
                     break;
                 case "PostToolUse":
                 case "PostToolUseFailure":
                     session.RunningTools--;
+                    break;
+                case "UserPromptSubmit":
+                    session.Tool = "";
                     break;
                 case "Stop":
                 case "StopFailure":
@@ -805,12 +881,20 @@ namespace ClaudeMascot
             {
                 return now - agent.DoneAt < RestTime ? Work.Rest : Work.Bye;
             }
+            return WorkWith(agent.Tool, agent.IsToolRunning, now - agent.LastNews);
+        }
+
+        // Works out what a tool is good for
+        // Input: last tool, whether it still runs, time since its last news
+        // Output: work
+        private static Work WorkWith(string tool, bool isRunning, TimeSpan age)
+        {
             // Most tools end within a moment, so their work stays visible a little longer.
-            if (agent.Tool == "" || (!agent.IsToolRunning && now - agent.LastNews > TimeSpan.FromSeconds(3)))
+            if (tool == "" || (!isRunning && age > TimeSpan.FromSeconds(3)))
             {
                 return Work.Think;
             }
-            switch (agent.Tool)
+            switch (tool)
             {
                 case "Read":
                 case "Grep":

@@ -5,7 +5,7 @@ doing on this PC.
 
 | Claude | Mascot |
 | --- | --- |
-| works | types |
+| works | types a command, reads with a magnifying glass, writes on paper, or thinks with three dots |
 | has agents at work | directs them with a baton and a megaphone |
 | asks a question or needs permission | waves with a red "!" until you answer |
 | has waited for you for 2 minutes | jumps and waves both arms |
@@ -27,6 +27,8 @@ doing on this PC.
   searching, a keyboard for commands and other tools, paper and pencil for
   writing files, three dots for thinking.
 - A finished agent drinks tea for 7 seconds, waves goodbye for 3, and leaves.
+- When a session comes to the taskbar, it and the others wave hello for 3 seconds, except
+  those that wait for you or direct agents.
 - Two neighbours at work bump fists for 3 seconds every 30 seconds. With more sessions
   the pairs take turns. One that waits for you, directs agents or may hang is left alone.
 - A finished session has a coffee for 20 seconds after its joy, waves goodbye for 3, and
@@ -41,6 +43,9 @@ doing on this PC.
   In the focus mode they only show under the mouse.
 - After a minute with nothing to do, a cat may drop in: it plays with a blossom, a
   butterfly, a leaf or a snow crystal, takes a nap and leaves. It comes every 4 minutes.
+  Click it: it meows and shows hearts.
+- Ctrl+Alt+J opens the session that has waited longest for you, first those that
+  cannot go on without you, then those with a blue "?".
 - Rest the mouse on a mascot to see the folder, the number of agents and how long
   the turn has taken. On a small one it shows the kind of agent and its time.
 - A rest lasts 60 to 100 seconds, then comes another one. A click ends it sooner.
@@ -78,12 +83,16 @@ doing on this PC.
     the real weather of a city, or off.
   - Focus: no sound and no jumping for 30 minutes, 1 hour or until 18:00 (after
     that, until midnight). The mascot still waves.
+  - Side: the right or the left end of the taskbar. On the left the row turns around, so
+    the oldest session always stands in the corner. Agents stay on the right of theirs.
   - Size: 75% to 200%.
   - Sound: Harp, Bell, Marimba, Lullaby or Off, and its volume. A choice plays it.
   - Cheering sound, for finished work: Sparkle, Fanfare, Gentle or Off. It uses the
     instrument and volume above, so Sound: Off turns it off, too.
   - Free time: by the hour, or always the same rest.
   - Break reminder: after 90 minutes, or off.
+  - Hotkey: Ctrl+Alt+J, Ctrl+Alt+M, Ctrl+Shift+F12 or off. A message tells you when
+    another app already has it.
   - "Back to the corner", "Start with Windows", "Restart" and "Exit".
 - They hide while a full-screen app is active or the PC is locked.
 

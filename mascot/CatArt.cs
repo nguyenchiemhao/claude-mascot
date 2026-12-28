@@ -47,30 +47,47 @@ namespace ClaudeMascot
             return second < SitAt ? CatAct.Come : second < PlayAt ? CatAct.Sit : second < SleepAt ? CatAct.Play : second < LeaveAt ? CatAct.Sleep : CatAct.Leave;
         }
 
+        // Tells whether a point touches the cat
+        // Input: point in the area, seconds since the mascot has nothing to do, room to
+        // cross on the left of the area
+        // Output: boolean
+        public static bool IsAt(float x, float y, double time, float room)
+        {
+            return ActAt(time) != CatAct.Away && Math.Abs(x - MiddleAt(time, room)) < 45 && y > MascotArt.Height - 75 && y <= MascotArt.Height;
+        }
+
+        // Finds the middle of the cat
+        // Input: seconds since the mascot has nothing to do, room to cross on the left
+        // Output: x in the area
+        private static float MiddleAt(double time, float room)
+        {
+            double second = time % Round;
+            CatAct act = ActAt(time);
+            // How much of the way is left to its place
+            double way = act == CatAct.Come ? (SitAt - second) / (SitAt - ComeAt) : act == CatAct.Leave ? (second - LeaveAt) / (GoneAt - LeaveAt) : 0;
+
+            return Place + (float)way * (Outside - Place - room);
+        }
+
         // Draws the cat on the left of the area, with its toy from the season
         // Input: graphics with the area of all mascots, seconds since the mascot has
-        // nothing to do, season, room to cross on the left of the area
+        // nothing to do, season, room to cross on the left of the area, whether it is stroked
         // Output: none
-        public static void Draw(Graphics graphics, double time, Season season, float room = 0)
+        public static void Draw(Graphics graphics, double time, Season season, float room = 0, bool isStroked = false)
         {
             CatAct act = ActAt(time);
             double second = time % Round;
             GraphicsState state = graphics.Save();
-            float way;
             float hop;
 
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            graphics.TranslateTransform(Place, Ground);
+            graphics.TranslateTransform(MiddleAt(time, room), Ground);
             switch (act)
             {
                 case CatAct.Come:
-                    way = (float)((second - ComeAt) / (SitAt - ComeAt));
-                    graphics.TranslateTransform((1 - way) * (Outside - Place - room), 0);
                     DrawWalking(graphics, time, 0);
                     break;
                 case CatAct.Leave:
-                    way = (float)((second - LeaveAt) / (GoneAt - LeaveAt));
-                    graphics.TranslateTransform(way * (Outside - Place - room), 0);
                     graphics.ScaleTransform(-1, 1);
                     DrawWalking(graphics, time, 0);
                     break;
@@ -89,6 +106,33 @@ namespace ClaudeMascot
                     DrawSleeping(graphics, time);
                     break;
             }
+            graphics.Restore(state);
+            if (isStroked && act != CatAct.Away)
+            {
+                state = graphics.Save();
+                graphics.TranslateTransform(MiddleAt(time, room), Ground);
+                DrawLetters(graphics, "\u2665", time * 2, Color.FromArgb(255, 90, 120));
+                graphics.Restore(state);
+            }
+        }
+
+        // Draws rising letters above the cat, readable even when the cat is mirrored
+        // Input: graphics, text, time, colour
+        // Output: none
+        private static void DrawLetters(Graphics graphics, string text, double time, Color color)
+        {
+            GraphicsState state = graphics.Save();
+
+            graphics.TranslateTransform(4, 38);
+            using (Matrix matrix = graphics.Transform)
+            {
+                if (matrix.Elements[0] < 0)
+                {
+                    graphics.ScaleTransform(-1, 1);
+                    graphics.TranslateTransform(-66, 0);
+                }
+            }
+            MascotArt.DrawRising(graphics, text, time, color);
             graphics.Restore(state);
         }
 
@@ -138,7 +182,6 @@ namespace ClaudeMascot
         private static void DrawSleeping(Graphics graphics, double time)
         {
             float breath = MascotArt.Wave(time, 3.6);
-            GraphicsState state;
 
             using (Brush fur = new SolidBrush(Fur))
             using (Brush dark = new SolidBrush(FurDark))
@@ -149,10 +192,7 @@ namespace ClaudeMascot
                 DrawHead(graphics, 16, -13, true);
                 DrawTail(graphics, -26, -5, 0, -3);
             }
-            state = graphics.Save();
-            graphics.TranslateTransform(4, 38);
-            MascotArt.DrawRising(graphics, "z", time);
-            graphics.Restore(state);
+            DrawLetters(graphics, "z", time, Color.White);
         }
 
         // Draws the head, looking to the right

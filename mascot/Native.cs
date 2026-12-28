@@ -19,6 +19,11 @@ namespace ClaudeMascot
         public const int WS_EX_TOOLWINDOW = 0x00000080;
         public const int WS_EX_NOACTIVATE = 0x08000000;
         public const int MA_NOACTIVATE = 3;
+        public const int WM_HOTKEY = 0x0312;
+        public const uint MOD_ALT = 0x1;
+        public const uint MOD_CONTROL = 0x2;
+        public const uint MOD_SHIFT = 0x4;
+        public const uint MOD_NOREPEAT = 0x4000;
         public const int WM_MOUSEACTIVATE = 0x0021;
         private const int ULW_ALPHA = 2;
         private const int AC_SRC_ALPHA = 1;
@@ -69,6 +74,12 @@ namespace ClaudeMascot
 
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+
+        [DllImport("user32.dll")]
+        public static extern bool UnregisterHotKey(IntPtr window, int id);
 
         [DllImport("user32.dll")]
         public static extern int GetWindowLong(IntPtr window, int index);

@@ -27,6 +27,7 @@ namespace ClaudeMascot
 
         private const int Rate = 44100;
         private const double FadeSeconds = 0.05;
+        private const double MeowSeconds = 0.6;
         private static readonly Dictionary<string, Tune> Tunes = new Dictionary<string, Tune>
         {
             { "Bell", new Tune { Notes = new[] { 392.0, 523.3 }, Step = 0.18, Decay = 0.4, Overtone = 2, OvertoneLevel = 0.25 } },
@@ -51,9 +52,25 @@ namespace ClaudeMascot
         {
             if (Tunes.ContainsKey(name) && (cheer == "" || Cheers.ContainsKey(cheer)))
             {
-                player = new SoundPlayer(new MemoryStream(CreateWave(name, loudness, cheer)));
-                player.Play();
+                PlayFile(CreateWave(name, loudness, cheer));
             }
+        }
+
+        // Plays a WAV file in the background
+        // Input: file content
+        // Output: none
+        public static void PlayFile(byte[] file)
+        {
+            player = new SoundPlayer(new MemoryStream(file));
+            player.Play();
+        }
+
+        // Creates the voice of the cat as a WAV file
+        // Input: loudness (0 to 1)
+        // Output: file content
+        public static byte[] CreateMeow(double loudness)
+        {
+            return CreateFile(CreateMeowSamples(), loudness);
         }
 
         // Creates a sound as a 16-bit mono WAV file
@@ -61,7 +78,14 @@ namespace ClaudeMascot
         // Output: file content
         public static byte[] CreateWave(string name, double loudness, string cheer)
         {
-            double[] samples = CreateSamples(Tunes[name], cheer);
+            return CreateFile(CreateSamples(Tunes[name], cheer), loudness);
+        }
+
+        // Writes samples as a WAV file
+        // Input: samples of any strength, loudness (0 to 1)
+        // Output: file content
+        private static byte[] CreateFile(double[] samples, double loudness)
+        {
             double scale = loudness * short.MaxValue / samples.Max(sample => Math.Abs(sample));
             int size = samples.Length * 2;
 
@@ -87,6 +111,32 @@ namespace ClaudeMascot
                 writer.Flush();
                 return stream.ToArray();
             }
+        }
+
+        // Sings a meow: the pitch rises and falls while the mouth opens and closes
+        // Input: none
+        // Output: samples of any strength
+        private static double[] CreateMeowSamples()
+        {
+            double[] samples = new double[(int)(MeowSeconds * Rate)];
+            double turns = 0;
+
+            for (int i = 0; i < samples.Length; i++)
+            {
+                double part = (double)i / samples.Length;
+                double open = Math.Sin(Math.PI * Math.Pow(part, 0.7));
+                double pitch = 480 + 260 * open;
+                double mouth = 700 + 1100 * open;
+
+                turns += pitch / Rate;
+                for (int tone = 1; tone <= 6; tone++)
+                {
+                    double distance = (tone * pitch - mouth) / 600;
+
+                    samples[i] += open * (Math.Exp(-distance * distance) + 0.1) * Math.Sin(2 * Math.PI * tone * turns);
+                }
+            }
+            return samples;
         }
 
         // Lets all notes of a tune ring into each other

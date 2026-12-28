@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Windows.Forms;
 
 namespace ClaudeMascot
 {
@@ -37,10 +38,32 @@ namespace ClaudeMascot
         public const string NoBreak = "Off";
         public readonly Setting Break = new Setting("Break reminder", "After 90 minutes", "After 90 minutes", NoBreak);
 
+        public readonly Setting Side = new Setting("Side", "Right", "Right", "Left");
+        public readonly Setting Hotkey = new Setting("Hotkey", "Ctrl+Alt+J", "Ctrl+Alt+J", "Ctrl+Alt+M", "Ctrl+Shift+F12", "Off");
+
+        // Tells whether the mascots stand at the left end of the taskbar
+        public bool IsLeft
+        {
+            get { return Side.Value == "Left"; }
+        }
+
+        // Splits the hotkey into what Windows wants to know
+        // Input: none
+        // Output: true when there is one; its modifiers, its key code
+        public bool TryGetHotkey(out uint modifiers, out uint key)
+        {
+            string[] parts = Hotkey.Value.Split('+');
+            Keys code;
+
+            modifiers = (parts.Contains("Alt") ? Native.MOD_ALT : 0) | (parts.Contains("Ctrl") ? Native.MOD_CONTROL : 0) | (parts.Contains("Shift") ? Native.MOD_SHIFT : 0);
+            key = modifiers != 0 && Enum.TryParse(parts.Last(), out code) ? (uint)code : 0;
+            return key != 0;
+        }
+
         // Lists the settings in the order of the menu
         public Setting[] All
         {
-            get { return new[] { Size, Sound, Cheer, Volume, Rest, Weather, Break }; }
+            get { return new[] { Side, Size, Sound, Cheer, Volume, Rest, Weather, Break, Hotkey }; }
         }
 
         // Gets the size, 1 for 100%
