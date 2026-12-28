@@ -21,8 +21,10 @@ namespace ClaudeMascot
         private const double GreetSeconds = 1.6;
         private const int MostSessions = 5;
         private const int AgentsOverlap = 12;
-        // Room for the text above a single small mascot
+        // Room for the text above a single small mascot, and for a question
         private const int LeastWidth = 400;
+        private const int QuestionWidth = 640;
+        private const double BubbleSeconds = 4;
         private const int DragThreshold = 4;
         private static readonly string PlaceFile = Path.Combine(Log.Folder, "place.txt");
         private static readonly string DayFile = Path.Combine(Log.Folder, "day.txt");
@@ -49,8 +51,10 @@ namespace ClaudeMascot
         private Point framePosition;
         private float frameScale = 1;
         private int frameWidth;
-        // Middle of the mascot that reminds of a break, 0 for none
-        private float reminderMiddle;
+        // What the mascots say on their own: the middle of each, and its text
+        private readonly List<KeyValuePair<float, string>> bubbles = new List<KeyValuePair<float, string>>();
+        // When the mascot last had something to do
+        private double lastBusy;
 
         // What the user has chosen in the menu
         public readonly Settings Settings = Settings.FromText(ReadSaved(SettingsFile));
@@ -352,7 +356,8 @@ namespace ClaudeMascot
             float screenScale = GetScale();
             float scale = screenScale * MascotArt.Zoom * Settings.Scale;
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            int width = Math.Max(LeastWidth, shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count)));
+            int skyWidth = Math.Max(LeastWidth, shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count)));
+            int width = shown.Any(status => status.Question != "") ? Math.Max(QuestionWidth, skyWidth) : skyWidth;
             Size size = new Size((int)Math.Ceiling(width * scale), (int)Math.Ceiling(MascotArt.Height * scale));
             double place = Math.Max(0, Math.Min(fromRight, (area.Width - size.Width) / screenScale));
             Point position = new Point(area.Right - size.Width - (int)(place * screenScale), area.Bottom - size.Height);
@@ -367,7 +372,11 @@ namespace ClaudeMascot
             framePosition = position;
             frameScale = scale;
             frameWidth = width;
-            reminderMiddle = 0;
+            bubbles.Clear();
+            if (shown.Count > 1 || shown[0].Mood != Mood.Idle || shown[0].Agents.Count > 0)
+            {
+                lastBusy = seconds;
+            }
             using (Bitmap picture = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb))
             {
                 using (Graphics graphics = Graphics.FromImage(picture))
@@ -376,18 +385,20 @@ namespace ClaudeMascot
                     {
                         x -= MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count);
                         isAsleep = DrawSession(graphics, status, new PointF(position.X + x * scale, position.Y), x, scale, seconds, gear, status == reminder);
-                        if (status == reminder)
-                        {
-                            reminderMiddle = x + MascotArt.Width / 2f;
-                        }
+                        AddBubble(x + MascotArt.Width / 2f, IsFocusOn ? "" : status.News);
+                        AddBubble(x + MascotArt.Width / 2f, status == reminder ? MascotArt.Describe(breaks.Worked) + " of work. Take a break!" : "");
                     }
                     graphics.ResetTransform();
                     graphics.ScaleTransform(scale, scale);
+                    graphics.TranslateTransform(width - LeastWidth, 0);
+                    CatArt.Draw(graphics, seconds - lastBusy, sky.Season, width - LeastWidth);
+                    graphics.TranslateTransform(LeastWidth - width, 0);
                     DrawText(graphics);
                 }
                 Native.Present(Handle, picture, position);
             }
-            sky.ShowFrame(position, size.Width, scale, seconds);
+            position.X += (int)((width - skyWidth) * scale);
+            sky.ShowFrame(position, (int)Math.Ceiling(skyWidth * scale), scale, seconds);
             timer.Interval = isAsleep && shown.Count == 1 && !sky.IsWanted ? AsleepFrameMs : AwakeFrameMs;
         }
 
@@ -411,6 +422,10 @@ namespace ClaudeMascot
             {
                 MascotArt.DrawConfetti(graphics, seconds);
             }
+            if (status.Question != "" && status.Mood == Mood.Idle)
+            {
+                MascotArt.DrawQuestionMark(graphics, seconds);
+            }
             graphics.TranslateTransform(MascotArt.Width - AgentsOverlap, 0);
             MascotArt.DrawAgents(graphics, status.Agents, seconds);
             return pose == Pose.Sleep && status.Agents.Count == 0;
@@ -428,8 +443,19 @@ namespace ClaudeMascot
             return new PointF(x / distance, y / distance);
         }
 
+        // Remembers what a mascot says in this frame
+        // Input: its middle, text or empty
+        // Output: none
+        private void AddBubble(float middle, string text)
+        {
+            if (text != "")
+            {
+                bubbles.Add(new KeyValuePair<float, string>(middle, text));
+            }
+        }
+
         // Draws a greeting after a click, facts about the mascot under the mouse, or
-        // the reminder of a break
+        // in turn what the mascots say on their own
         // Input: graphics
         // Output: none
         private void DrawText(Graphics graphics)
@@ -441,9 +467,11 @@ namespace ClaudeMascot
 
             if (status == null)
             {
-                if (reminderMiddle > 0)
+                if (bubbles.Count > 0)
                 {
-                    MascotArt.DrawBubble(graphics, MascotArt.Describe(breaks.Worked) + " of work. Take a break!", reminderMiddle, frameWidth);
+                    KeyValuePair<float, string> bubble = bubbles[(int)(clock.Elapsed.TotalSeconds / BubbleSeconds) % bubbles.Count];
+
+                    MascotArt.DrawBubble(graphics, bubble.Value, bubble.Key, frameWidth);
                 }
                 return;
             }
@@ -507,6 +535,10 @@ namespace ClaudeMascot
             if (text == "")
             {
                 return "";
+            }
+            if (status.Question != "")
+            {
+                return text + ": " + status.Question;
             }
             if (status.RunningAgents > 0)
             {

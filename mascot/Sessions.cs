@@ -70,6 +70,25 @@ namespace ClaudeMascot
         public int Clap = 0;
         public List<AgentStatus> Agents = new List<AgentStatus>();
 
+        // What Claude wants to know from the user, empty when it wants nothing
+        public string Question = "";
+
+        // True while the question is new enough to show it unasked
+        public bool IsQuestionNew = false;
+
+        // What the mascot says on its own, empty for nothing
+        public string News
+        {
+            get
+            {
+                if (Folder != "" && Mood == Mood.Done && RunningAgents == 0)
+                {
+                    return Folder + ", done in " + MascotArt.Describe(Time);
+                }
+                return IsQuestionNew && Mood != Mood.Done ? Folder + ": " + Question : "";
+            }
+        }
+
         // Counts the agents that still work
         public int RunningAgents
         {
@@ -82,6 +101,8 @@ namespace ClaudeMascot
     {
         private static readonly TimeSpan LongWork = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan PartyTime = TimeSpan.FromSeconds(15);
+        private static readonly TimeSpan QuestionTime = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan QuestionNewTime = TimeSpan.FromMinutes(1);
 
         // Everything known about one session
         private class Session
@@ -92,6 +113,10 @@ namespace ClaudeMascot
             public string Folder = "";
             public string WaitingTool = "";
             public string WaitingAgent = "";
+
+            // Only in memory: what Claude asks is nobody's business on the disk
+            [ScriptIgnore]
+            public string Question = "";
             public DateTime Since;
             public DateTime WaitingSince;
             public DateTime ToolNews;
@@ -228,6 +253,7 @@ namespace ClaudeMascot
             {
                 return null;
             }
+            FollowQuestion(session, hook);
             mood = MoodAfter(hook, session);
             if (mood == null)
             {
@@ -289,9 +315,13 @@ namespace ClaudeMascot
             bool isParty = session.Mood == Mood.Done && time >= LongWork;
             Mood mood = now - session.Since <= (isParty ? PartyTime : LongestStay(session.Mood)) ? session.Mood : Mood.Idle;
 
+            string question = QuestionOf(session, mood, now);
+
             return new Status
             {
                 Mood = mood,
+                Question = question,
+                IsQuestionNew = question != "" && (mood == Mood.Waiting || now - session.Since <= QuestionNewTime),
                 IsUrgent = mood == Mood.Waiting && now - session.WaitingSince >= Patience,
                 IsStuck = IsStuck(session, now),
                 IsParty = isParty && mood == Mood.Done,
@@ -306,6 +336,45 @@ namespace ClaudeMascot
                     .Select(agent => new AgentStatus { Look = agent.Look, Work = WorkOf(agent, now), Size = SizeOf(agent, now), Name = agent.Name, Time = (agent.DoneAt ?? now) - agent.StartedAt })
                     .ToList(),
             };
+        }
+
+        // Keeps the last question until the user answers
+        // Input: session, event
+        // Output: none
+        private static void FollowQuestion(Session session, HookEvent hook)
+        {
+            bool isAnswer = hook.Tool == "AskUserQuestion" && (hook.Name == "PostToolUse" || hook.Name == "PostToolUseFailure");
+
+            if (isAnswer || hook.Name == "UserPromptSubmit" || hook.Name == "Interrupt" || hook.Name == "SessionEnd")
+            {
+                session.Question = "";
+            }
+            else if (hook.Question != "" && (hook.Name == "PreToolUse" || hook.Name == "PermissionRequest"))
+            {
+                session.Question = hook.Question;
+            }
+        }
+
+        // Words what the user has to answer now
+        // Input: session, its mood, current time
+        // Output: question, empty when there is none
+        private static string QuestionOf(Session session, Mood mood, DateTime now)
+        {
+            if (mood == Mood.Waiting)
+            {
+                switch (session.WaitingTool)
+                {
+                    case "":
+                        return "";
+                    case "AskUserQuestion":
+                        return session.Question != "" ? session.Question : "Claude has a question";
+                    case "ExitPlanMode":
+                        return "The plan is ready. May I start?";
+                    default:
+                        return "May I use " + session.WaitingTool.Substring(session.WaitingTool.LastIndexOf("__", StringComparison.Ordinal) + (session.WaitingTool.Contains("__") ? 2 : 1)) + "?";
+                }
+            }
+            return (mood == Mood.Done || mood == Mood.Idle) && now - session.Since <= QuestionTime ? session.Question : "";
         }
 
         // Adds the time since the last call to the totals of the day, which start
@@ -500,7 +569,7 @@ namespace ClaudeMascot
         // Output: boolean
         private static bool IsBusy(Status status)
         {
-            return status.Mood != Mood.Idle || status.Agents.Count > 0;
+            return status.Mood != Mood.Idle || status.Agents.Count > 0 || status.Question != "";
         }
 
         // Finds the first look that is not taken

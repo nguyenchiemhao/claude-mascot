@@ -58,6 +58,12 @@ namespace ClaudeMascot
             get { return IsWanted ? Now().Gear : Gear.None; }
         }
 
+        // The season, even without a sky
+        public Season Season
+        {
+            get { return Now().Season; }
+        }
+
         // Describes the sky of this moment
         // Input: none
         // Output: sky

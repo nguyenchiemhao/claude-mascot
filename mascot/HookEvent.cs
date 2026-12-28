@@ -6,10 +6,12 @@ using System.Web.Script.Serialization;
 namespace ClaudeMascot
 {
     // The few facts the mascot needs from one Claude Code hook call.
-    // Prompts, commands and results are left out on purpose.
+    // Prompts, commands and results are left out on purpose; only questions to the
+    // user are taken, to show them.
     internal class HookEvent
     {
-        private const int FieldCount = 11;
+        private const int FieldCount = 12;
+        private const int LongestQuestion = 200;
 
         public string Name = "";
         public string Session = "";
@@ -24,6 +26,9 @@ namespace ClaudeMascot
         public string HostSession = "";
         public int App;
         public long Order;
+
+        // What Claude asks the user, empty for every other call
+        public string Question = "";
 
         // Reads the JSON that Claude Code gives to a hook
         // Input: JSON text, order (grows with time)
@@ -59,6 +64,7 @@ namespace ClaudeMascot
                 AgentType = Read(fields, "agent_type"),
                 Folder = LastPart(Read(fields, "cwd")),
                 Order = order,
+                Question = ReadQuestion(fields),
             };
         }
 
@@ -90,6 +96,7 @@ namespace ClaudeMascot
                 App = app,
                 Host = parts[9],
                 HostSession = parts[10],
+                Question = parts[11],
             };
         }
 
@@ -98,7 +105,7 @@ namespace ClaudeMascot
         // Output: text
         public string ToText()
         {
-            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession);
+            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession, Question);
         }
 
         // Reads one text field
@@ -110,6 +117,47 @@ namespace ClaudeMascot
 
             fields.TryGetValue(name, out value);
             return (value as string ?? "").Replace('\t', ' ');
+        }
+
+        // Finds the question to the user in the input of the tools that ask one: the
+        // question tool, and the next-step box of the desktop app
+        // Input: fields of the hook call
+        // Output: question in one line, empty when there is none
+        private static string ReadQuestion(Dictionary<string, object> fields)
+        {
+            string tool = Read(fields, "tool_name");
+            Dictionary<string, object> input = ReadPart(fields, "tool_input") as Dictionary<string, object>;
+            object[] questions;
+            Dictionary<string, object> first;
+            string text = "";
+
+            if (input == null)
+            {
+                return "";
+            }
+            if (tool.EndsWith("__wrap_up", StringComparison.Ordinal))
+            {
+                text = Read(input, "ask");
+            }
+            if (tool == "AskUserQuestion")
+            {
+                questions = ReadPart(input, "questions") as object[] ?? new object[0];
+                first = questions.Length > 0 ? questions[0] as Dictionary<string, object> : null;
+                text = first == null ? "" : Read(first, "question");
+                text = text != "" && questions.Length > 1 ? "(1/" + questions.Length + ") " + text : text;
+            }
+            text = text.Replace('\r', ' ').Replace('\n', ' ').Trim();
+            return text.Length > LongestQuestion ? text.Substring(0, LongestQuestion) + "\u2026" : text;
+        }
+
+        // Reads one field of any kind
+        // Input: fields, field name
+        // Output: value, null when missing
+        private static object ReadPart(Dictionary<string, object> fields, string name)
+        {
+            object value;
+
+            return fields.TryGetValue(name, out value) ? value : null;
         }
 
         // Shortens a path to its last folder

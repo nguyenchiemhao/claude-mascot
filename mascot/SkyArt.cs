@@ -291,6 +291,43 @@ namespace ClaudeMascot
             }
         }
 
+        // Draws one thing of the season for the cat: a blossom, a butterfly, a leaf or ice
+        // Input: graphics, season, time
+        // Output: none
+        public static void DrawToy(Graphics graphics, Season season, double time)
+        {
+            float wing = 0.35f + 0.65f * Math.Abs(MascotArt.Wave(time, 0.5));
+
+            if (season != Season.Summer)
+            {
+                graphics.RotateTransform(MascotArt.Wave(time, 2) * 40);
+            }
+            switch (season)
+            {
+                case Season.Spring:
+                    DrawBlossom(graphics, 0);
+                    break;
+                case Season.Autumn:
+                    DrawLeaf(graphics, Color.FromArgb(225, 120, 40));
+                    break;
+                case Season.Winter:
+                    DrawCrystal(graphics, 9);
+                    break;
+                default:
+                    using (Brush color = new SolidBrush(Color.FromArgb(255, 170, 50)))
+                    using (Pen line = new Pen(Ink, 1.5f))
+                    {
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            graphics.FillEllipse(color, side < 0 ? -11 * wing : 0, -8, 11 * wing, 13);
+                            graphics.DrawEllipse(line, side < 0 ? -11 * wing : 0, -8, 11 * wing, 13);
+                        }
+                        graphics.DrawLine(line, 0, -7, 0, 6);
+                    }
+                    break;
+            }
+        }
+
         // Draws a whole blossom or a single petal
         // Input: graphics, number of the thing
         // Output: none

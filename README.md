@@ -27,6 +27,13 @@ doing on this PC.
   searching, a keyboard for commands and other tools, paper and pencil for
   writing files, three dots for thinking.
 - A finished agent drinks tea for 7 seconds, waves goodbye for 3, and leaves.
+- While Claude waits, a bubble shows its question, or the tool that needs permission.
+  After a turn it says "my-app, done in 12m 05s". If the next-step box of the desktop
+  app asks something, the bubble shows that for a minute, and a blue "?" stays until
+  your next prompt, for half an hour at most. Several bubbles take turns. In the focus
+  mode they only show under the mouse.
+- After a minute with nothing to do, a cat may drop in: it plays with a blossom, a
+  butterfly, a leaf or a snow crystal, takes a nap and leaves. It comes every 4 minutes.
 - Rest the mouse on a mascot to see the folder, the number of agents and how long
   the turn has taken. On a small one it shows the kind of agent and its time.
 - A rest lasts 60 to 100 seconds, then comes another one. A click ends it sooner.
@@ -150,8 +157,9 @@ Claude Code.
 ### What the hooks do
 
 Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the event,
-session, tool, agent and folder name to the mascot on this PC. Prompts and
-results are not kept. Only these are saved: the open sessions
+session, tool, agent and folder name to the mascot on this PC, and the text of a
+question to you, which is shown but never saved. Prompts, commands and results are not
+passed on. Only these are saved: the open sessions
 (id, link, folder, tool names, times), the hats of your projects, the totals of the day,
 your settings and the place on the taskbar. Nothing leaves the PC, with
 one exception: if you choose Auto or a city under Weather, the mascot asks

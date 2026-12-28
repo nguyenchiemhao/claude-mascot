@@ -557,18 +557,22 @@ namespace ClaudeMascot
             }
         }
 
-        // Draws a speech bubble at the top of the area
+        // Draws a speech bubble at the top of the area, in two lines when it must
         // Input: graphics, text, wanted middle, width of the whole area
         // Output: none
         public static void DrawBubble(Graphics graphics, string text, float middle, float areaWidth)
         {
+            float wanted;
             float width;
+            float height;
 
             using (Font font = CreateFont())
             {
-                width = Math.Min(areaWidth - 4, graphics.MeasureString(text, font).Width + 28);
+                wanted = graphics.MeasureString(text, font).Width + 28;
             }
-            DrawLabel(graphics, text, new RectangleF(Math.Max(2, Math.Min(middle - width / 2, areaWidth - 2 - width)), 30, width, 44));
+            width = Math.Min(areaWidth - 4, wanted);
+            height = wanted > width ? 74 : 44;
+            DrawLabel(graphics, text, new RectangleF(Math.Max(2, Math.Min(middle - width / 2, areaWidth - 2 - width)), 75 - height, width, height));
         }
 
         // Prepares smooth drawing from a point on the ground
@@ -768,6 +772,28 @@ namespace ClaudeMascot
             graphics.Restore(state);
         }
 
+        // Draws a calm question mark beside the head
+        // Input: graphics with the area of a mascot, time
+        // Output: none
+        public static void DrawQuestionMark(Graphics graphics, double time)
+        {
+            GraphicsState state = Begin(graphics, Width / 2f);
+
+            graphics.TranslateTransform(42, -78 + Wave(time, 3) * 3);
+            using (Brush fill = new SolidBrush(Color.FromArgb(45, 105, 215)))
+            using (Pen edge = new Pen(Color.White, 2.5f))
+            using (FontFamily family = new FontFamily("Segoe UI"))
+            using (GraphicsPath mark = new GraphicsPath())
+            using (StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            {
+                graphics.FillEllipse(fill, -13, -13, 26, 26);
+                graphics.DrawEllipse(edge, -13, -13, 26, 26);
+                mark.AddString("?", family, (int)FontStyle.Bold, 21, new PointF(0, 1), format);
+                graphics.FillPath(Brushes.White, mark);
+            }
+            graphics.Restore(state);
+        }
+
         // Draws the shadow under a jump
         // Input: graphics, height of the jump
         // Output: none
@@ -801,7 +827,7 @@ namespace ClaudeMascot
         // Draws letters or notes that rise from the mascot
         // Input: graphics, text, time
         // Output: none
-        private static void DrawRising(Graphics graphics, string text, double time)
+        public static void DrawRising(Graphics graphics, string text, double time)
         {
             float phase;
 
@@ -1017,7 +1043,7 @@ namespace ClaudeMascot
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
             using (Font font = CreateFont())
-            using (StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+            using (StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = box.Height > 50 ? StringFormatFlags.LineLimit : StringFormatFlags.NoWrap })
             using (Brush ink = new SolidBrush(Ink))
             using (Pen line = new Pen(Ink, 1.5f / Zoom))
             {

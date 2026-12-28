@@ -50,6 +50,8 @@ namespace ClaudeMascot
             CheckBreaks();
             CheckParty();
             CheckDoneSound();
+            CheckQuestions();
+            CheckCat();
             CheckSun();
             if (args.Length > 0)
             {
@@ -348,6 +350,65 @@ namespace ClaudeMascot
             Equal("open eyes in spring", Gear.None, Sky.At(noon, Sky.BySeason, null).Gear);
             Equal("nothing without news", Gear.None, Sky.At(noon, "Hanoi", null).Gear);
             Equal("an old report is not used", Gear.None, Sky.At(noon, Sky.BySeason, coldRain).Gear);
+        }
+
+        // Shows what Claude asks until the user answers, and what it has finished
+        // Input: none
+        // Output: none
+        private static void CheckQuestions()
+        {
+            const string Ask = "{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s\",\"cwd\":\"D:\\\\app\",\"tool_name\":\"AskUserQuestion\",\"tool_input\":{\"questions\":[{\"question\":\"Which\\ncolour?\"}QQ]}}";
+            Sessions sessions = new Sessions();
+            HookEvent asked = HookEvent.FromText(HookEvent.FromJson(Ask.Replace("QQ", ""), 2).ToText());
+            HookEvent next = HookEvent.FromJson("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s\",\"cwd\":\"app\",\"tool_name\":\"mcp__ccd_turn__wrap_up\",\"tool_input\":{\"ask\":\"Push it?\",\"recap\":\"x\"}}", 6);
+            DateTime end = Start.AddMinutes(12);
+
+            Equal("reads the question", "Which colour?", asked.Question);
+            Equal("counts more questions", "(1/2) Which colour?", HookEvent.FromJson(Ask.Replace("QQ", ",{}"), 2).Question);
+            Equal("a long question is cut", true, HookEvent.FromJson(Ask.Replace("Which", new string('x', 5000)).Replace("QQ", ""), 2).Question.Length < 250);
+            foreach (string damaged in new[] { "5", "{}", "{\"questions\":[]}", "{\"questions\":[7]}", "{\"questions\":\"x\"}" })
+            {
+                Equal("no question in " + damaged, "", HookEvent.FromJson("{\"tool_name\":\"AskUserQuestion\",\"tool_input\":" + damaged + "}", 1).Question);
+            }
+            Equal("other tools stay private", "", HookEvent.FromJson("{\"tool_name\":\"Bash\",\"tool_input\":{\"ask\":\"secret\",\"questions\":[{\"question\":\"secret\"}]}}", 1).Question);
+
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
+            sessions.Apply(asked, Start);
+            Equal("shows the question", "app: Which colour?", Current(sessions, Start.AddMinutes(5)).News);
+            Equal("does not save the question", false, sessions.ToText().Contains("colour"));
+            sessions.Apply(Create("PostToolUse", "AskUserQuestion", "", "", "s", 3), Start.AddMinutes(6));
+            Equal("answered", "", Current(sessions, Start.AddMinutes(6)).Question);
+            sessions.Apply(Create("PermissionRequest", "mcp__db__run_query", "", "", "s", 4), Start.AddMinutes(7));
+            Equal("asks for a permission", "app: May I use run_query?", Current(sessions, Start.AddMinutes(7)).News);
+            sessions.Apply(Create("PostToolUse", "mcp__db__run_query", "", "", "s", 5), Start.AddMinutes(8));
+            sessions.Apply(next, Start.AddMinutes(9));
+            Equal("not before the end of the turn", "", Current(sessions, Start.AddMinutes(9)).Question);
+            sessions.Apply(Create("Stop", "", "", "", "s", 7), end);
+            Equal("says what is done", "app, done in 12m 00s", Current(sessions, end.AddSeconds(2)).News);
+            Equal("then asks what is next", "app: Push it?", Current(sessions, end.AddSeconds(20)).News);
+            Equal("stays quiet later", "", Current(sessions, end.AddMinutes(2)).News);
+            Equal("but still knows the question", "Push it?", Current(sessions, end.AddMinutes(2)).Question);
+            Equal("gives up after half an hour", "", Current(sessions, end.AddMinutes(31)).Question);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 8), end.AddMinutes(3));
+            sessions.Apply(Create("Stop", "", "", "", "s", 9), end.AddMinutes(3));
+            Equal("a new prompt is an answer", "", Current(sessions, end.AddMinutes(3).AddSeconds(20)).Question);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 10), end.AddMinutes(4));
+            sessions.Apply(Create("PreToolUse", "Read", "", "a", "s", 11), end.AddMinutes(4));
+            sessions.Apply(Create("Stop", "", "", "", "s", 12), end.AddMinutes(4));
+            Equal("not done while an agent works", "", Current(sessions, end.AddMinutes(4)).News);
+        }
+
+        // Lets the cat come, play, sleep and leave
+        // Input: none
+        // Output: none
+        private static void CheckCat()
+        {
+            List<CatAct> acts = Enumerable.Range(0, 240).Select(second => CatArt.ActAt(second)).ToList();
+            List<CatAct> order = acts.Where((act, i) => i == 0 || acts[i - 1] != act).ToList();
+
+            Equal("a visit", "Away Come Sit Play Sleep Leave Away", string.Join(" ", order));
+            Equal("comes again", CatAct.Come, CatArt.ActAt(240 + acts.IndexOf(CatAct.Come)));
+            Equal("away for most of the time", true, acts.Count(act => act == CatAct.Away) > 120);
         }
 
         // Rings when all the work of a session is done
@@ -914,7 +975,7 @@ namespace ClaudeMascot
         {
             Pose[] poses = (Pose[])Enum.GetValues(typeof(Pose));
 
-            using (Bitmap sheet = new Bitmap(poses.Length * 2 * MascotArt.Width + 300, 4 * MascotArt.Height + 2 * SkySheetHeight))
+            using (Bitmap sheet = new Bitmap(poses.Length * 2 * MascotArt.Width + 300, 5 * MascotArt.Height + 2 * SkySheetHeight))
             using (Graphics graphics = Graphics.FromImage(sheet))
             {
                 graphics.Clear(Color.SteelBlue);
@@ -936,6 +997,15 @@ namespace ClaudeMascot
                     MascotArt.Draw(graphics, Pose.Sit, 1.2, PointF.Empty, MascotArt.HatFor(i % 10, new DateTime(2026, i < 10 ? 12 : 6, 1)));
                 }
                 DrawSkies(graphics);
+                for (int i = 0; i < 6; i++)
+                {
+                    graphics.ResetTransform();
+                    graphics.TranslateTransform(i * 420, 4 * MascotArt.Height + 2 * SkySheetHeight);
+                    CatArt.Draw(graphics, new[] { 64, 72, 82.4, 86.3, 100, 125 }[i], (Season)(i % 4));
+                    graphics.TranslateTransform(280, 0);
+                    MascotArt.Draw(graphics, i == 4 ? Pose.Fish : Pose.Sit, 1.2, PointF.Empty, -1);
+                    MascotArt.DrawQuestionMark(graphics, 1.2);
+                }
                 graphics.ResetTransform();
                 graphics.TranslateTransform(sheet.Width - 200, 3 * MascotArt.Height + 2 * SkySheetHeight);
                 MascotArt.Draw(graphics, Pose.Jump, 1.2, PointF.Empty, 1);
