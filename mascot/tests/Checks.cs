@@ -373,8 +373,8 @@ namespace ClaudeMascot
             {
                 Equal(name + " has a tune for each choice", 4, new[] { "", "Fanfare", "Sparkle", "Gentle" }.Select(cheer => Convert.ToBase64String(Chime.CreateWave(name, 0.2, cheer))).Distinct().Count());
             }
-            Equal("cheering can be chosen", "Fanfare Sparkle Gentle Off", string.Join(" ", new Settings().Cheer.Options));
-            Equal("cheering starts with the fanfare", "Fanfare", Settings.FromText("Sound=Bell").Cheer.Value);
+            Equal("cheering can be chosen", "Sparkle Fanfare Gentle Off", string.Join(" ", new Settings().Cheer.Options));
+            Equal("cheering starts with the sparkle", "Sparkle", Settings.FromText("Sound=Bell").Cheer.Value);
             Equal("cheering is saved", "Off", Settings.FromText("Cheering sound=Off").Cheer.Value);
         }
 

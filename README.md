@@ -36,8 +36,8 @@ doing on this PC.
 - In VS Code the session opens only if the folder name in the window title, or a
   single open window, tells which window is right. Otherwise only a window is shown.
   The first time, VS Code may ask whether the extension may open the link.
-- A soft sound plays when Claude starts to wait for you, and a short fanfare when it
-  is done and no agent is still at work. There is no sound while the
+- A soft sound plays when Claude starts to wait for you, and a short cheerful tune when
+  it is done and no agent is still at work. There is no sound while the
   mascots are hidden.
 - The tray menu shows the turns of the day and how long Claude worked and waited
   for you. Sessions that run side by side are added up.
@@ -66,7 +66,7 @@ doing on this PC.
     that, until midnight). The mascot still waves.
   - Size: 75% to 200%.
   - Sound: Harp, Bell, Marimba, Lullaby or Off, and its volume. A choice plays it.
-  - Cheering sound, for finished work: Fanfare, Sparkle, Gentle or Off. It uses the
+  - Cheering sound, for finished work: Sparkle, Fanfare, Gentle or Off. It uses the
     instrument and volume above, so Sound: Off turns it off, too.
   - Free time: by the hour, or always the same rest.
   - Break reminder: after 90 minutes, or off.
