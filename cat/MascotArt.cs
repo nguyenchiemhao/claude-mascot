@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Linq;
 
 namespace ClaudeCat
 {
@@ -12,10 +13,10 @@ namespace ClaudeCat
     internal static class MascotArt
     {
         public const int Width = 124;
-        public const int Height = 150;
+        public const int Height = 180;
         public const float Zoom = 0.5f;
         private const int MostAgentsDrawn = 4;
-        private const int LookCount = 6;
+        private const int AgentLooks = 6;
         private const float AgentScale = 0.62f;
         private const float AgentWidth = 68;
         private const float Ground = Height - 2;
@@ -27,7 +28,7 @@ namespace ClaudeCat
         private static readonly Color SkinDark = Color.FromArgb(184, 92, 62);
         private static readonly Color Ink = Color.FromArgb(38, 30, 28);
 
-        // One colour for each thing an agent can wear
+        // One colour for each thing to wear: 6 for agents, then 5 for sessions
         private static readonly Color[] OutfitColors =
         {
             Color.FromArgb(255, 205, 40),
@@ -36,6 +37,11 @@ namespace ClaudeCat
             Color.FromArgb(0, 176, 170),
             Color.FromArgb(240, 80, 150),
             Color.FromArgb(70, 175, 70),
+            Color.FromArgb(255, 200, 30),
+            Color.FromArgb(58, 54, 66),
+            Color.FromArgb(214, 40, 57),
+            Color.White,
+            Color.FromArgb(40, 130, 150),
         };
 
         private enum Eyes
@@ -57,17 +63,18 @@ namespace ClaudeCat
             public float Step;
             public bool HasArms = true;
             public bool HasLegs = true;
+            public int Look = -1;
             public Eyes Eyes;
             public PointF Gaze;
         }
 
         // Draws the mascot in a cleared area of Width x Height
-        // Input: graphics, pose, time in seconds, gaze (-1 to 1 each way)
+        // Input: graphics, pose, time in seconds, gaze (-1 to 1 each way), look or -1 for none
         // Output: none
-        public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze)
+        public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze, int look)
         {
             GraphicsState state = Begin(graphics, Width / 2f);
-            Stance stance = new Stance { Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open };
+            Stance stance = new Stance { Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open, Look = look < 0 ? -1 : AgentLooks + look % Sessions.SessionLooks };
 
             switch (pose)
             {
@@ -143,18 +150,19 @@ namespace ClaudeCat
         public static void DrawAgents(Graphics graphics, List<AgentStatus> agents, double time)
         {
             GraphicsState state;
-            int drawn = Math.Min(agents.Count, MostAgentsDrawn);
+            List<AgentStatus> shown = agents.OrderBy(agent => agent.IsDone).Take(MostAgentsDrawn).OrderBy(agent => agent.Look).ToList();
+            int hidden = agents.Except(shown).Count(agent => !agent.IsDone);
 
-            for (int i = 0; i < drawn; i++)
+            for (int i = 0; i < shown.Count; i++)
             {
                 state = Begin(graphics, (i + 0.5f) * AgentWidth);
-                graphics.ScaleTransform(AgentScale, AgentScale);
-                DrawAgent(graphics, agents[i], time + i * 0.45);
+                graphics.ScaleTransform(AgentScale * shown[i].Size, AgentScale * shown[i].Size);
+                DrawAgent(graphics, shown[i], time + i * 0.45);
                 graphics.Restore(state);
             }
-            if (agents.Count > drawn)
+            if (hidden > 0)
             {
-                DrawLabel(graphics, "+" + (agents.Count - drawn), new RectangleF(drawn * AgentWidth - 44, Ground - 112, 44, 36));
+                DrawLabel(graphics, "+" + hidden, new RectangleF(shown.Count * AgentWidth - 44, Ground - 112, 44, 36));
             }
         }
 
@@ -164,7 +172,7 @@ namespace ClaudeCat
         private static void DrawAgent(Graphics graphics, AgentStatus agent, double time)
         {
             float sweep = Wave(time, 1.8);
-            Stance stance = new Stance { Eyes = time % 3.7 < 0.14 ? Eyes.Closed : Eyes.Open, Lift = Math.Abs(Wave(time, 1)) * 2 };
+            Stance stance = new Stance { Eyes = time % 3.7 < 0.14 ? Eyes.Closed : Eyes.Open, Lift = Math.Abs(Wave(time, 1)) * 2, Look = agent.Look % AgentLooks };
 
             switch (agent.Work)
             {
@@ -180,12 +188,21 @@ namespace ClaudeCat
                     stance.Gaze = new PointF(1, 1);
                     stance.RightArm = 20 + Wave(time, 0.4) * 6;
                     break;
+                case Work.Rest:
+                    stance.Eyes = Eyes.Closed;
+                    stance.HasLegs = false;
+                    stance.Lift = 0;
+                    stance.Squash = 0.95f + Wave(time, 3) * 0.03f;
+                    break;
+                case Work.Bye:
+                    stance.Eyes = Eyes.Happy;
+                    stance.RightArm = -45 + Wave(time, 0.6) * 25;
+                    break;
                 default:
                     stance.Gaze = new PointF(0.5f, -1);
                     break;
             }
             DrawFigure(graphics, stance);
-            DrawOutfit(graphics, agent.Look % LookCount, -stance.Lift - LegHeight - BodyHeight);
             switch (agent.Work)
             {
                 case Work.Type:
@@ -197,14 +214,19 @@ namespace ClaudeCat
                 case Work.Write:
                     DrawNote(graphics, time);
                     break;
+                case Work.Rest:
+                    DrawTea(graphics, time);
+                    break;
+                case Work.Bye:
+                    break;
                 default:
                     DrawThoughts(graphics, time);
                     break;
             }
         }
 
-        // Draws what an agent wears
-        // Input: graphics, look (0 to LookCount - 1), top of the head
+        // Draws what a mascot wears: first the looks of agents, then those of sessions
+        // Input: graphics, look, top of the head
         // Output: none
         private static void DrawOutfit(Graphics graphics, int look, float top)
         {
@@ -252,11 +274,52 @@ namespace ClaudeCat
                         graphics.FillRectangle(fill, -6, -13, 12, 12);
                         graphics.DrawRectangle(line, -6, -13, 12, 12);
                         break;
-                    default:
+                    case 5:
                         // Sprout
                         graphics.DrawLine(line, 0, 0, 0, -18);
                         FillShape(graphics, fill, line, new PointF(0, -15), new PointF(-14, -34), new PointF(-28, -22));
                         FillShape(graphics, fill, line, new PointF(0, -15), new PointF(14, -34), new PointF(28, -22));
+                        break;
+                    case 6:
+                        // Crown
+                        FillShape(graphics, fill, line, new PointF(-26, 2), new PointF(-30, -28), new PointF(-14, -14), new PointF(0, -34), new PointF(14, -14), new PointF(30, -28), new PointF(26, 2));
+                        graphics.FillRectangle(Brushes.Crimson, -4, -11, 8, 8);
+                        break;
+                    case 7:
+                        // Top hat
+                        graphics.FillRectangle(fill, -20, -40, 40, 38);
+                        graphics.DrawRectangle(line, -20, -40, 40, 38);
+                        graphics.FillRectangle(Brushes.Crimson, -19, -13, 38, 8);
+                        graphics.FillRectangle(fill, -34, -5, 68, 8);
+                        graphics.DrawRectangle(line, -34, -5, 68, 8);
+                        break;
+                    case 8:
+                        // Santa hat
+                        FillShape(graphics, fill, line, new PointF(-28, 0), new PointF(28, 0), new PointF(14, -30), new PointF(38, -20), new PointF(4, -42));
+                        graphics.FillRectangle(Brushes.White, -33, -7, 66, 11);
+                        graphics.DrawRectangle(line, -33, -7, 66, 11);
+                        graphics.FillEllipse(Brushes.White, 31, -26, 14, 14);
+                        graphics.DrawEllipse(line, 31, -26, 14, 14);
+                        break;
+                    case 9:
+                        // Chef hat
+                        graphics.FillEllipse(fill, -34, -42, 30, 28);
+                        graphics.DrawEllipse(line, -34, -42, 30, 28);
+                        graphics.FillEllipse(fill, 4, -42, 30, 28);
+                        graphics.DrawEllipse(line, 4, -42, 30, 28);
+                        graphics.FillEllipse(fill, -17, -48, 34, 32);
+                        graphics.DrawArc(line, -17, -48, 34, 32, 200, 140);
+                        graphics.FillRectangle(fill, -24, -22, 48, 24);
+                        graphics.DrawRectangle(line, -24, -16, 48, 18);
+                        break;
+                    default:
+                        // Woolly hat
+                        graphics.FillPie(fill, -30, -32, 60, 60, 180, 180);
+                        graphics.DrawArc(line, -30, -32, 60, 60, 180, 180);
+                        graphics.FillRectangle(Brushes.White, -33, -7, 66, 10);
+                        graphics.DrawRectangle(line, -33, -7, 66, 10);
+                        graphics.FillEllipse(Brushes.White, -8, -44, 16, 16);
+                        graphics.DrawEllipse(line, -8, -44, 16, 16);
                         break;
                 }
             }
@@ -305,6 +368,24 @@ namespace ClaudeCat
                 graphics.DrawLine(text, 10, -10, tip, -10);
                 graphics.DrawLine(line, tip, -10, tip + 7, -19);
                 graphics.DrawLine(pencil, tip + 6, -18, tip + 22, -40);
+            }
+        }
+
+        // Draws a steaming cup of tea
+        // Input: graphics, time
+        // Output: none
+        private static void DrawTea(Graphics graphics, double time)
+        {
+            float drift = Wave(time, 1.6) * 3;
+
+            using (Pen line = new Pen(Ink, 3))
+            using (Pen steam = new Pen(Color.White, 3.5f))
+            {
+                graphics.DrawEllipse(line, 34, -21, 16, 13);
+                graphics.FillRectangle(Brushes.White, 14, -25, 25, 23);
+                graphics.DrawRectangle(line, 14, -25, 25, 23);
+                graphics.DrawBezier(steam, 22, -30, 22 + drift, -36, 22 - drift, -40, 22, -46);
+                graphics.DrawBezier(steam, 31, -30, 31 - drift, -36, 31 + drift, -40, 31, -46);
             }
         }
 
@@ -381,6 +462,10 @@ namespace ClaudeCat
                     DrawArm(graphics, skin, 1, top + height * 0.62f, stance.RightArm);
                 }
                 graphics.FillRectangle(skin, -BodyWidth / 2, top, BodyWidth, height);
+            }
+            if (stance.Look >= 0)
+            {
+                DrawOutfit(graphics, stance.Look, top);
             }
             DrawEye(graphics, -3.5f * Block, top + height * 0.375f, stance);
             DrawEye(graphics, 3.5f * Block, top + height * 0.375f, stance);

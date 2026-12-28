@@ -22,6 +22,8 @@ namespace ClaudeCat
         Search,
         Type,
         Write,
+        Rest,
+        Bye,
     }
 
     // What the taskbar shows for one agent
@@ -29,6 +31,13 @@ namespace ClaudeCat
     {
         public int Look;
         public Work Work;
+        public float Size = 1;
+
+        // True when the agent has finished and is about to leave
+        public bool IsDone
+        {
+            get { return Work == Work.Rest || Work == Work.Bye; }
+        }
     }
 
     // What the taskbar shows for one session
@@ -36,7 +45,14 @@ namespace ClaudeCat
     {
         public Mood Mood;
         public string Folder = "";
+        public int Look = -1;
         public List<AgentStatus> Agents = new List<AgentStatus>();
+
+        // Counts the agents that still work
+        public int RunningAgents
+        {
+            get { return Agents.Count(agent => !agent.IsDone); }
+        }
     }
 
     // Follows all Claude sessions on this PC through their hook events.
@@ -55,6 +71,8 @@ namespace ClaudeCat
             public DateTime LastNews;
             public long Order;
             public int Number;
+            public int Look = -1;
+            public bool HasEnded;
         }
 
         // One background helper of a session
@@ -63,11 +81,17 @@ namespace ClaudeCat
             public bool IsRunning;
             public bool IsToolRunning;
             public string Tool = "";
-            public int Look;
+            public int Look = -1;
+            public DateTime? DoneAt;
             public DateTime LastNews;
             public long Order;
         }
 
+        // How many looks there are; more busy sessions than this repeat them
+        public const int SessionLooks = 5;
+        private static readonly TimeSpan RestTime = TimeSpan.FromSeconds(7);
+        private static readonly TimeSpan LeaveTime = TimeSpan.FromSeconds(10);
+        private const double ShrinkSeconds = 0.6;
         private static readonly TimeSpan Forgotten = TimeSpan.FromHours(12);
         private readonly Dictionary<string, Session> all = new Dictionary<string, Session>();
         private int lastNumber;
@@ -85,6 +109,7 @@ namespace ClaudeCat
                 session = new Session { Number = ++lastNumber };
                 all.Add(hook.Session, session);
             }
+            ChooseLook(session, now);
             session.LastNews = now;
             session.Folder = hook.Folder;
             FollowAgents(session, hook, now);
@@ -105,6 +130,7 @@ namespace ClaudeCat
                 session.WaitingAgent = hook.Agent;
             }
             session.Order = hook.Order;
+            session.HasEnded = hook.Name == "SessionEnd";
             session.Mood = mood.Value;
             session.Since = now;
         }
@@ -122,7 +148,7 @@ namespace ClaudeCat
             }
             shown = all.Values
                 .Select(session => new { session.Number, session.Since, Status = StatusOf(session, now) })
-                .Where(item => item.Status.Mood != Mood.Idle || item.Status.Agents.Count > 0)
+                .Where(item => IsBusy(item.Status))
                 .OrderByDescending(item => item.Status.Mood)
                 .ThenByDescending(item => item.Since)
                 .Take(most)
@@ -145,10 +171,11 @@ namespace ClaudeCat
             {
                 Mood = now - session.Since <= LongestStay(session.Mood) ? session.Mood : Mood.Idle,
                 Folder = session.Folder,
+                Look = session.Look,
                 Agents = session.Agents.Values
-                    .Where(agent => agent.IsRunning && now - agent.LastNews <= LongestStay(Mood.Working))
+                    .Where(agent => IsPresent(agent, now))
                     .OrderBy(agent => agent.Look)
-                    .Select(agent => new AgentStatus { Look = agent.Look, Work = WorkOf(agent, now) })
+                    .Select(agent => new AgentStatus { Look = agent.Look, Work = WorkOf(agent, now), Size = SizeOf(agent, now) })
                     .ToList(),
             };
         }
@@ -179,9 +206,17 @@ namespace ClaudeCat
             }
             if (hook.Order >= agent.Order)
             {
-                if (!agent.IsRunning)
+                if (!IsPresent(agent, now))
                 {
-                    agent.Look = FreeLook(session);
+                    agent.Look = FreeLook(session.Agents.Values.Where(other => IsPresent(other, now)).Select(other => other.Look));
+                }
+                if (hook.Name != "SubagentStop")
+                {
+                    agent.DoneAt = null;
+                }
+                else if (agent.IsRunning)
+                {
+                    agent.DoneAt = now;
                 }
                 agent.Order = hook.Order;
                 agent.LastNews = now;
@@ -194,18 +229,73 @@ namespace ClaudeCat
             }
         }
 
-        // Finds the first look that no running agent of a session has
-        // Input: session
-        // Output: look, from 0
-        private static int FreeLook(Session session)
+        // Gives a session a look: a new one avoids the looks of all open sessions,
+        // and one that comes back changes only if a busy session has its look
+        // Input: session, current time
+        // Output: none
+        private void ChooseLook(Session session, DateTime now)
         {
+            List<int> busy;
+
+            if (session.Look >= 0 && IsBusy(StatusOf(session, now)))
+            {
+                return;
+            }
+            busy = all.Values
+                .Where(other => other != session && IsBusy(StatusOf(other, now)))
+                .Select(other => other.Look)
+                .ToList();
+            if (session.Look < 0)
+            {
+                session.Look = FreeLook(all.Values.Where(other => other != session && !other.HasEnded).Select(other => other.Look));
+            }
+            if (session.Look >= SessionLooks || busy.Contains(session.Look))
+            {
+                session.Look = FreeLook(busy);
+            }
+        }
+
+        // Tells whether a session has a reason to be on the taskbar
+        // Input: status
+        // Output: boolean
+        private static bool IsBusy(Status status)
+        {
+            return status.Mood != Mood.Idle || status.Agents.Count > 0;
+        }
+
+        // Finds the first look that is not taken
+        // Input: taken looks
+        // Output: look, from 0
+        private static int FreeLook(IEnumerable<int> taken)
+        {
+            HashSet<int> used = new HashSet<int>(taken);
             int look = 0;
 
-            while (session.Agents.Values.Any(agent => agent.IsRunning && agent.Look == look))
+            while (used.Contains(look))
             {
                 look++;
             }
             return look;
+        }
+
+        // Tells whether an agent works or is saying goodbye
+        // Input: agent, current time
+        // Output: boolean
+        private static bool IsPresent(Agent agent, DateTime now)
+        {
+            return agent.IsRunning ? now - agent.LastNews <= LongestStay(Mood.Working) : agent.DoneAt != null && now - agent.DoneAt < LeaveTime;
+        }
+
+        // Shrinks an agent in the last moment before it leaves
+        // Input: agent, current time
+        // Output: 1 for full size
+        private static float SizeOf(Agent agent, DateTime now)
+        {
+            if (agent.IsRunning)
+            {
+                return 1;
+            }
+            return (float)Math.Max(0.02, Math.Min(1, (LeaveTime - (now - agent.DoneAt.Value)).TotalSeconds / ShrinkSeconds));
         }
 
         // Works out what an agent is busy with
@@ -213,6 +303,10 @@ namespace ClaudeCat
         // Output: work
         private static Work WorkOf(Agent agent, DateTime now)
         {
+            if (!agent.IsRunning)
+            {
+                return now - agent.DoneAt < RestTime ? Work.Rest : Work.Bye;
+            }
             // Most tools end within a moment, so their work stays visible a little longer.
             if (agent.Tool == "" || (!agent.IsToolRunning && now - agent.LastNews > TimeSpan.FromSeconds(3)))
             {

@@ -21,6 +21,8 @@ namespace ClaudeCat
             CheckWaiting();
             CheckAgents();
             CheckAgentWork();
+            CheckGoodbye();
+            CheckSessionLooks();
             CheckOrderAndExpiry();
             CheckSeveralSessions();
             CheckMessage();
@@ -95,12 +97,12 @@ namespace ClaudeCat
             Send(sessions, "UserPromptSubmit");
             Send(sessions, "SubagentStart", "", "", "agent1");
             Send(sessions, "PreToolUse", "Read", "", "agent2");
-            Equal("two agents", 2, Current(sessions, Start).Agents.Count);
+            Equal("two agents", 2, Current(sessions, Start).RunningAgents);
             Equal("main works", Mood.Working, Current(sessions, Start).Mood);
             Send(sessions, "Stop");
             Send(sessions, "PreToolUse", "Read", "", "agent1");
             Equal("agent works on", Mood.Done, Current(sessions, Start).Mood);
-            Equal("stays for its agents", 2, Current(sessions, Start.AddMinutes(1)).Agents.Count);
+            Equal("stays for its agents", 2, Current(sessions, Start.AddMinutes(1)).RunningAgents);
             Equal("rests beside its agents", Mood.Idle, Current(sessions, Start.AddMinutes(1)).Mood);
             Send(sessions, "PermissionRequest", "Bash", "", "agent1");
             Equal("agent needs permission", Mood.Waiting, Current(sessions, Start).Mood);
@@ -110,12 +112,12 @@ namespace ClaudeCat
             Send(sessions, "PermissionRequest", "Bash", "", "agent1");
             Send(sessions, "SubagentStop", "", "", "agent1");
             Equal("agent gave up, main works", Mood.Working, Current(sessions, Start).Mood);
-            Equal("one agent left", 1, Current(sessions, Start).Agents.Count);
+            Equal("one agent left", 1, Current(sessions, Start).RunningAgents);
             sessions.Apply(Create("PostToolUse", "Bash", "", "agent1", "s", order - 1), Start);
-            Equal("late agent message", 1, Current(sessions, Start).Agents.Count);
-            Equal("vanished agent", 0, Current(sessions, Start.AddMinutes(31)).Agents.Count);
+            Equal("late agent message", 1, Current(sessions, Start).RunningAgents);
+            Equal("vanished agent", 0, Current(sessions, Start.AddMinutes(31)).RunningAgents);
             Send(sessions, "SessionEnd");
-            Equal("end stops agents", 0, Current(sessions, Start).Agents.Count);
+            Equal("end stops agents", 0, Current(sessions, Start).RunningAgents);
         }
 
         // Shows what each agent does, and gives each its own look
@@ -140,9 +142,62 @@ namespace ClaudeCat
             Send(sessions, "SubagentStart", "", "", "c");
             Equal("third look", 2, Current(sessions, Start).Agents[2].Look);
             Send(sessions, "SubagentStop", "", "", "b");
-            Equal("keeps its look", 2, Current(sessions, Start).Agents[1].Look);
+            Equal("keeps its look", 2, Current(sessions, Start).Agents[2].Look);
             Send(sessions, "SubagentStart", "", "", "d");
-            Equal("takes the free look", 1, Current(sessions, Start).Agents[1].Look);
+            Equal("look of the leaving one is taken", 3, Current(sessions, Start).Agents[3].Look);
+            sessions.Apply(Create("SubagentStart", "", "", "e", "s", ++order), Start.AddSeconds(11));
+            Equal("takes the free look", 1, Current(sessions, Start.AddSeconds(11)).Agents[1].Look);
+        }
+
+        // Lets a finished agent rest and say goodbye for 10 seconds
+        // Input: none
+        // Output: none
+        private static void CheckGoodbye()
+        {
+            Sessions sessions = new Sessions();
+
+            Send(sessions, "SubagentStart", "", "", "a");
+            Send(sessions, "SubagentStop", "", "", "a");
+            Equal("rests", Work.Rest, Current(sessions, Start.AddSeconds(5)).Agents[0].Work);
+            Equal("no longer counted", 0, Current(sessions, Start.AddSeconds(5)).RunningAgents);
+            Equal("says goodbye", Work.Bye, Current(sessions, Start.AddSeconds(8)).Agents[0].Work);
+            Equal("full size", 1f, Current(sessions, Start.AddSeconds(9)).Agents[0].Size);
+            Equal("shrinks", true, Current(sessions, Start.AddSeconds(9.8)).Agents[0].Size < 0.5f);
+            Equal("is gone", 0, Current(sessions, Start.AddSeconds(10.1)).Agents.Count);
+            Send(sessions, "SubagentStart", "", "", "a");
+            Equal("comes back to work", Work.Think, Current(sessions, Start.AddSeconds(1)).Agents[0].Work);
+            Send(sessions, "Interrupt");
+            Equal("no goodbye after an interrupt", 0, Current(sessions, Start).Agents.Count);
+        }
+
+        // Gives each session its own look
+        // Input: none
+        // Output: none
+        private static void CheckSessionLooks()
+        {
+            Sessions sessions = new Sessions();
+            DateTime later = Start.AddMinutes(1);
+
+            Equal("idle one wears nothing", -1, Current(sessions, Start).Look);
+            sessions.Apply(Create("PreToolUse", "Bash", "", "", "a", 1), Start);
+            sessions.Apply(Create("PreToolUse", "Bash", "", "", "b", 2), Start);
+            Equal("second look", 1, sessions.Visible(Start, 5)[1].Look);
+            sessions.Apply(Create("Stop", "", "", "", "b", 3), Start);
+            sessions.Apply(Create("PreToolUse", "Bash", "", "", "c", 4), later);
+            Equal("does not take a resting session's look", 2, sessions.Visible(later, 5)[1].Look);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "b", 5), later);
+            Equal("same look in the next turn", 1, sessions.Visible(later, 5)[1].Look);
+            sessions.Apply(Create("SessionEnd", "", "", "", "a", 6), later);
+            sessions.Apply(Create("PreToolUse", "Bash", "", "", "d", 7), later);
+            Equal("an ended session gives its look back", 0, sessions.Visible(later, 5)[2].Look);
+            for (int i = 0; i < 9; i++)
+            {
+                sessions.Apply(Create("PreToolUse", "Bash", "", "", "old" + i, 10), Start);
+                sessions.Apply(Create("Stop", "", "", "", "old" + i, 11), Start);
+            }
+            Equal("busy ones differ after many sessions", 3, sessions.Visible(later, 5).Select(status => status.Look % Sessions.SessionLooks).Distinct().Count());
+            sessions.Apply(Create("PreToolUse", "Bash", "", "", "new", 20), later);
+            Equal("so does a new one", 4, sessions.Visible(later, 5).Select(status => status.Look % Sessions.SessionLooks).Distinct().Count());
         }
 
         // Survives late messages and sessions that vanished
@@ -248,13 +303,13 @@ namespace ClaudeCat
                 {
                     graphics.ResetTransform();
                     graphics.TranslateTransform(i / 2 * MascotArt.Width, i % 2 * MascotArt.Height);
-                    MascotArt.Draw(graphics, poses[i / 2], i % 2 == 0 ? 1.2 : 1.45, new PointF(-1, -0.5f));
+                    MascotArt.Draw(graphics, poses[i / 2], i % 2 == 0 ? 1.2 : 1.45, new PointF(-1, -0.5f), i % 6 - 1);
                 }
                 graphics.ResetTransform();
                 graphics.TranslateTransform(poses.Length * MascotArt.Width, 0);
-                MascotArt.DrawAgents(graphics, Enumerable.Range(0, 6).Select(i => new AgentStatus { Look = i, Work = (Work)(i % 4) }).ToList(), 1.2);
+                MascotArt.DrawAgents(graphics, Enumerable.Range(0, 6).Select(i => new AgentStatus { Look = i, Work = (Work)i }).ToList(), 1.2);
                 graphics.TranslateTransform(0, MascotArt.Height);
-                MascotArt.DrawAgents(graphics, Enumerable.Range(4, 2).Select(i => new AgentStatus { Look = i, Work = Work.Search }).ToList(), 1.7);
+                MascotArt.DrawAgents(graphics, Enumerable.Range(3, 3).Select(i => new AgentStatus { Look = i, Work = (Work)i }).ToList(), 1.7);
                 sheet.Save(path, ImageFormat.Png);
             }
         }

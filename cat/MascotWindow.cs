@@ -250,7 +250,7 @@ namespace ClaudeCat
             graphics.ResetTransform();
             graphics.ScaleTransform(scale, scale);
             graphics.TranslateTransform(x, 0);
-            MascotArt.Draw(graphics, pose, seconds + x * 0.01, LookAtMouse(corner, scale));
+            MascotArt.Draw(graphics, pose, seconds + x * 0.01, LookAtMouse(corner, scale), status.Look);
             graphics.TranslateTransform(MascotArt.Width - AgentsOverlap, 0);
             MascotArt.DrawAgents(graphics, status.Agents, seconds);
             return pose == Pose.Sleep && status.Agents.Count == 0;
@@ -300,7 +300,7 @@ namespace ClaudeCat
         // Output: text
         private static string Describe(Status status)
         {
-            return status.Agents.Count == 0 ? status.Folder : status.Folder + ", " + status.Agents.Count + (status.Agents.Count == 1 ? " agent" : " agents");
+            return status.RunningAgents == 0 ? status.Folder : status.Folder + ", " + status.RunningAgents + (status.RunningAgents == 1 ? " agent" : " agents");
         }
 
         // Gets the scale of the screen
@@ -357,8 +357,8 @@ namespace ClaudeCat
             using (Graphics graphics = Graphics.FromImage(bitmap))
             {
                 graphics.ScaleTransform(0.33f, 0.33f);
-                graphics.TranslateTransform(-14, -70);
-                MascotArt.Draw(graphics, Pose.Sit, 1, PointF.Empty);
+                graphics.TranslateTransform(-14, -100);
+                MascotArt.Draw(graphics, Pose.Sit, 1, PointF.Empty, -1);
                 return Icon.FromHandle(bitmap.GetHicon());
             }
         }
