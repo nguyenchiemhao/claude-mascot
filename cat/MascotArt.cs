@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -14,8 +15,9 @@ namespace ClaudeCat
         public const int Height = 150;
         public const float Zoom = 0.5f;
         private const int MostAgentsDrawn = 4;
-        private const float AgentScale = 0.42f;
-        private const float AgentWidth = 40;
+        private const int LookCount = 6;
+        private const float AgentScale = 0.62f;
+        private const float AgentWidth = 68;
         private const float Ground = Height - 2;
         private const float Block = 6;
         private const float BodyWidth = 12 * Block;
@@ -24,6 +26,17 @@ namespace ClaudeCat
         private static readonly Color Skin = Color.FromArgb(217, 119, 87);
         private static readonly Color SkinDark = Color.FromArgb(184, 92, 62);
         private static readonly Color Ink = Color.FromArgb(38, 30, 28);
+
+        // One colour for each thing an agent can wear
+        private static readonly Color[] OutfitColors =
+        {
+            Color.FromArgb(255, 205, 40),
+            Color.FromArgb(128, 82, 200),
+            Color.FromArgb(40, 110, 220),
+            Color.FromArgb(0, 176, 170),
+            Color.FromArgb(240, 80, 150),
+            Color.FromArgb(70, 175, 70),
+        };
 
         private enum Eyes
         {
@@ -123,27 +136,192 @@ namespace ClaudeCat
             return (int)(Math.Min(count, MostAgentsDrawn) * AgentWidth);
         }
 
-        // Draws small copies for the agents, hopping in turn; the last one
-        // carries a number when there are more than fit
-        // Input: graphics, number of agents, time
+        // Draws a small copy for each agent: what it wears tells who it is, and
+        // what it holds tells what it does. A number stands for those that do not fit.
+        // Input: graphics, agents, time
         // Output: none
-        public static void DrawAgents(Graphics graphics, int count, double time)
+        public static void DrawAgents(Graphics graphics, List<AgentStatus> agents, double time)
         {
             GraphicsState state;
-            int drawn = Math.Min(count, MostAgentsDrawn);
-            float hop;
+            int drawn = Math.Min(agents.Count, MostAgentsDrawn);
 
             for (int i = 0; i < drawn; i++)
             {
-                hop = Math.Max(0, Wave(time + i * 0.35, 1.4)) * 12;
                 state = Begin(graphics, (i + 0.5f) * AgentWidth);
                 graphics.ScaleTransform(AgentScale, AgentScale);
-                DrawFigure(graphics, new Stance { Lift = hop, LeftArm = -hop * 2.5f, RightArm = -hop * 2.5f, Eyes = (time + i) % 3.7 < 0.14 ? Eyes.Closed : Eyes.Open });
+                DrawAgent(graphics, agents[i], time + i * 0.45);
                 graphics.Restore(state);
             }
-            if (count > drawn)
+            if (agents.Count > drawn)
             {
-                DrawLabel(graphics, "+" + (count - drawn), new RectangleF(drawn * AgentWidth - 44, Ground - 82, 44, 36));
+                DrawLabel(graphics, "+" + (agents.Count - drawn), new RectangleF(drawn * AgentWidth - 44, Ground - 112, 44, 36));
+            }
+        }
+
+        // Draws one agent at work
+        // Input: graphics, agent, time
+        // Output: none
+        private static void DrawAgent(Graphics graphics, AgentStatus agent, double time)
+        {
+            float sweep = Wave(time, 1.8);
+            Stance stance = new Stance { Eyes = time % 3.7 < 0.14 ? Eyes.Closed : Eyes.Open, Lift = Math.Abs(Wave(time, 1)) * 2 };
+
+            switch (agent.Work)
+            {
+                case Work.Type:
+                    stance.HasArms = false;
+                    stance.Gaze = new PointF(0, 1);
+                    break;
+                case Work.Search:
+                    stance.Gaze = new PointF(1, sweep);
+                    stance.RightArm = sweep * 18;
+                    break;
+                case Work.Write:
+                    stance.Gaze = new PointF(1, 1);
+                    stance.RightArm = 20 + Wave(time, 0.4) * 6;
+                    break;
+                default:
+                    stance.Gaze = new PointF(0.5f, -1);
+                    break;
+            }
+            DrawFigure(graphics, stance);
+            DrawOutfit(graphics, agent.Look % LookCount, -stance.Lift - LegHeight - BodyHeight);
+            switch (agent.Work)
+            {
+                case Work.Type:
+                    DrawKeyboard(graphics, time);
+                    break;
+                case Work.Search:
+                    DrawMagnifier(graphics, 40, -30 + sweep * 9);
+                    break;
+                case Work.Write:
+                    DrawNote(graphics, time);
+                    break;
+                default:
+                    DrawThoughts(graphics, time);
+                    break;
+            }
+        }
+
+        // Draws what an agent wears
+        // Input: graphics, look (0 to LookCount - 1), top of the head
+        // Output: none
+        private static void DrawOutfit(Graphics graphics, int look, float top)
+        {
+            GraphicsState state = graphics.Save();
+
+            graphics.TranslateTransform(0, top);
+            using (Brush fill = new SolidBrush(OutfitColors[look]))
+            using (Pen line = new Pen(Ink, 3) { LineJoin = LineJoin.Round })
+            {
+                switch (look)
+                {
+                    case 0:
+                        // Hard hat
+                        graphics.FillPie(fill, -27, -24, 54, 48, 180, 180);
+                        graphics.DrawPie(line, -27, -24, 54, 48, 180, 180);
+                        graphics.FillRectangle(fill, -36, -5, 72, 8);
+                        graphics.DrawRectangle(line, -36, -5, 72, 8);
+                        break;
+                    case 1:
+                        // Wizard hat
+                        FillShape(graphics, fill, line, new PointF(-24, 2), new PointF(24, 2), new PointF(8, -44));
+                        graphics.FillRectangle(Brushes.Gold, -4, -18, 8, 8);
+                        break;
+                    case 2:
+                        // Cap
+                        FillShape(graphics, fill, line, new PointF(-24, 2), new PointF(-20, -18), new PointF(20, -18), new PointF(26, 2));
+                        graphics.FillRectangle(fill, -50, -5, 30, 7);
+                        graphics.DrawRectangle(line, -50, -5, 30, 7);
+                        break;
+                    case 3:
+                        // Headphones
+                        using (Pen band = new Pen(Ink, 6))
+                        {
+                            graphics.DrawArc(band, -39, -13, 78, 60, 180, 180);
+                        }
+                        graphics.FillRectangle(fill, -46, 8, 13, 24);
+                        graphics.DrawRectangle(line, -46, 8, 13, 24);
+                        graphics.FillRectangle(fill, 33, 8, 13, 24);
+                        graphics.DrawRectangle(line, 33, 8, 13, 24);
+                        break;
+                    case 4:
+                        // Bow
+                        FillShape(graphics, fill, line, new PointF(0, -7), new PointF(-25, -22), new PointF(-25, 6));
+                        FillShape(graphics, fill, line, new PointF(0, -7), new PointF(25, -22), new PointF(25, 6));
+                        graphics.FillRectangle(fill, -6, -13, 12, 12);
+                        graphics.DrawRectangle(line, -6, -13, 12, 12);
+                        break;
+                    default:
+                        // Sprout
+                        graphics.DrawLine(line, 0, 0, 0, -18);
+                        FillShape(graphics, fill, line, new PointF(0, -15), new PointF(-14, -34), new PointF(-28, -22));
+                        FillShape(graphics, fill, line, new PointF(0, -15), new PointF(14, -34), new PointF(28, -22));
+                        break;
+                }
+            }
+            graphics.Restore(state);
+        }
+
+        // Draws a filled shape with an outline
+        // Input: graphics, colour, outline, corners
+        // Output: none
+        private static void FillShape(Graphics graphics, Brush fill, Pen line, params PointF[] corners)
+        {
+            graphics.FillPolygon(fill, corners);
+            graphics.DrawPolygon(line, corners);
+        }
+
+        // Draws a magnifying glass
+        // Input: graphics, middle of the glass
+        // Output: none
+        private static void DrawMagnifier(Graphics graphics, float x, float y)
+        {
+            using (Brush glass = new SolidBrush(Color.FromArgb(225, 205, 235, 250)))
+            using (Pen rim = new Pen(Ink, 5))
+            using (Pen handle = new Pen(Ink, 8))
+            {
+                graphics.DrawLine(handle, x - 9, y + 10, x - 20, y + 23);
+                graphics.FillEllipse(glass, x - 14, y - 14, 28, 28);
+                graphics.DrawEllipse(rim, x - 14, y - 14, 28, 28);
+            }
+        }
+
+        // Draws a sheet of paper with a moving pencil
+        // Input: graphics, time
+        // Output: none
+        private static void DrawNote(Graphics graphics, double time)
+        {
+            float tip = 22 + Wave(time, 0.8) * 9;
+
+            using (Pen line = new Pen(Ink, 3))
+            using (Pen text = new Pen(Color.FromArgb(150, 146, 138), 3))
+            using (Pen pencil = new Pen(Color.FromArgb(255, 196, 0), 8))
+            {
+                graphics.FillRectangle(Brushes.White, 4, -34, 36, 33);
+                graphics.DrawRectangle(line, 4, -34, 36, 33);
+                graphics.DrawLine(text, 10, -26, 34, -26);
+                graphics.DrawLine(text, 10, -18, 34, -18);
+                graphics.DrawLine(text, 10, -10, tip, -10);
+                graphics.DrawLine(line, tip, -10, tip + 7, -19);
+                graphics.DrawLine(pencil, tip + 6, -18, tip + 22, -40);
+            }
+        }
+
+        // Draws three dots that light up in turn
+        // Input: graphics, time
+        // Output: none
+        private static void DrawThoughts(Graphics graphics, double time)
+        {
+            int lit = (int)(time / 0.4) % 4;
+
+            using (Pen line = new Pen(Ink, 2.5f))
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    graphics.FillEllipse(i < lit ? Brushes.White : Brushes.Gray, 28 + i * 12, -84 - i * 6, 10, 10);
+                    graphics.DrawEllipse(line, 28 + i * 12, -84 - i * 6, 10, 10);
+                }
             }
         }
 

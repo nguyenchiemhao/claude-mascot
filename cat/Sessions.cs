@@ -15,12 +15,28 @@ namespace ClaudeCat
         Waiting,
     }
 
+    // What an agent is busy with
+    internal enum Work
+    {
+        Think,
+        Search,
+        Type,
+        Write,
+    }
+
+    // What the taskbar shows for one agent
+    internal class AgentStatus
+    {
+        public int Look;
+        public Work Work;
+    }
+
     // What the taskbar shows for one session
     internal class Status
     {
         public Mood Mood;
         public string Folder = "";
-        public int Agents;
+        public List<AgentStatus> Agents = new List<AgentStatus>();
     }
 
     // Follows all Claude sessions on this PC through their hook events.
@@ -45,6 +61,9 @@ namespace ClaudeCat
         private class Agent
         {
             public bool IsRunning;
+            public bool IsToolRunning;
+            public string Tool = "";
+            public int Look;
             public DateTime LastNews;
             public long Order;
         }
@@ -103,7 +122,7 @@ namespace ClaudeCat
             }
             shown = all.Values
                 .Select(session => new { session.Number, session.Since, Status = StatusOf(session, now) })
-                .Where(item => item.Status.Mood != Mood.Idle || item.Status.Agents > 0)
+                .Where(item => item.Status.Mood != Mood.Idle || item.Status.Agents.Count > 0)
                 .OrderByDescending(item => item.Status.Mood)
                 .ThenByDescending(item => item.Since)
                 .Take(most)
@@ -126,7 +145,11 @@ namespace ClaudeCat
             {
                 Mood = now - session.Since <= LongestStay(session.Mood) ? session.Mood : Mood.Idle,
                 Folder = session.Folder,
-                Agents = session.Agents.Values.Count(agent => agent.IsRunning && now - agent.LastNews <= LongestStay(Mood.Working)),
+                Agents = session.Agents.Values
+                    .Where(agent => agent.IsRunning && now - agent.LastNews <= LongestStay(Mood.Working))
+                    .OrderBy(agent => agent.Look)
+                    .Select(agent => new AgentStatus { Look = agent.Look, Work = WorkOf(agent, now) })
+                    .ToList(),
             };
         }
 
@@ -156,9 +179,60 @@ namespace ClaudeCat
             }
             if (hook.Order >= agent.Order)
             {
+                if (!agent.IsRunning)
+                {
+                    agent.Look = FreeLook(session);
+                }
                 agent.Order = hook.Order;
                 agent.LastNews = now;
                 agent.IsRunning = hook.Name != "SubagentStop";
+                agent.IsToolRunning = hook.Name == "PreToolUse" || hook.Name == "PermissionRequest";
+                if (hook.Tool != "")
+                {
+                    agent.Tool = hook.Tool;
+                }
+            }
+        }
+
+        // Finds the first look that no running agent of a session has
+        // Input: session
+        // Output: look, from 0
+        private static int FreeLook(Session session)
+        {
+            int look = 0;
+
+            while (session.Agents.Values.Any(agent => agent.IsRunning && agent.Look == look))
+            {
+                look++;
+            }
+            return look;
+        }
+
+        // Works out what an agent is busy with
+        // Input: agent, current time
+        // Output: work
+        private static Work WorkOf(Agent agent, DateTime now)
+        {
+            // Most tools end within a moment, so their work stays visible a little longer.
+            if (agent.Tool == "" || (!agent.IsToolRunning && now - agent.LastNews > TimeSpan.FromSeconds(3)))
+            {
+                return Work.Think;
+            }
+            switch (agent.Tool)
+            {
+                case "Read":
+                case "Grep":
+                case "Glob":
+                case "WebFetch":
+                case "WebSearch":
+                case "ToolSearch":
+                    return Work.Search;
+                case "Edit":
+                case "Write":
+                case "NotebookEdit":
+                    return Work.Write;
+                default:
+                    return Work.Type;
             }
         }
 

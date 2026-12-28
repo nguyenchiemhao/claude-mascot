@@ -215,7 +215,7 @@ namespace ClaudeCat
             float screenScale = GetScale();
             float scale = screenScale * MascotArt.Zoom;
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            int width = Math.Max(LeastWidth, shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents)));
+            int width = Math.Max(LeastWidth, shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count)));
             Size size = new Size((int)Math.Ceiling(width * scale), (int)Math.Ceiling(MascotArt.Height * scale));
             double place = Math.Max(0, Math.Min(fromRight, (area.Width - size.Width) / screenScale));
             Point position = new Point(area.Right - size.Width - (int)(place * screenScale), area.Bottom - size.Height);
@@ -228,7 +228,7 @@ namespace ClaudeCat
                 {
                     foreach (Status status in shown)
                     {
-                        x -= MascotArt.Width + MascotArt.AgentsWidth(status.Agents);
+                        x -= MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count);
                         isAsleep = DrawSession(graphics, status, new PointF(position.X + x * scale, position.Y), x, scale, seconds);
                     }
                     graphics.ResetTransform();
@@ -253,7 +253,7 @@ namespace ClaudeCat
             MascotArt.Draw(graphics, pose, seconds + x * 0.01, LookAtMouse(corner, scale));
             graphics.TranslateTransform(MascotArt.Width - AgentsOverlap, 0);
             MascotArt.DrawAgents(graphics, status.Agents, seconds);
-            return pose == Pose.Sleep && status.Agents == 0;
+            return pose == Pose.Sleep && status.Agents.Count == 0;
         }
 
         // Finds where the mouse is, seen from the eyes of a mascot
@@ -282,7 +282,7 @@ namespace ClaudeCat
 
             foreach (Status status in shown)
             {
-                left = right - MascotArt.Width - MascotArt.AgentsWidth(status.Agents);
+                left = right - MascotArt.Width - MascotArt.AgentsWidth(status.Agents.Count);
                 if (isInside && mouseX >= left && mouseX < right)
                 {
                     if (isGreeting || status.Folder != "")
@@ -300,7 +300,7 @@ namespace ClaudeCat
         // Output: text
         private static string Describe(Status status)
         {
-            return status.Agents == 0 ? status.Folder : status.Folder + ", " + status.Agents + (status.Agents == 1 ? " agent" : " agents");
+            return status.Agents.Count == 0 ? status.Folder : status.Folder + ", " + status.Agents.Count + (status.Agents.Count == 1 ? " agent" : " agents");
         }
 
         // Gets the scale of the screen

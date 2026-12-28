@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Linq;
 
 namespace ClaudeCat
 {
@@ -19,6 +20,7 @@ namespace ClaudeCat
             CheckTurn();
             CheckWaiting();
             CheckAgents();
+            CheckAgentWork();
             CheckOrderAndExpiry();
             CheckSeveralSessions();
             CheckMessage();
@@ -93,12 +95,12 @@ namespace ClaudeCat
             Send(sessions, "UserPromptSubmit");
             Send(sessions, "SubagentStart", "", "", "agent1");
             Send(sessions, "PreToolUse", "Read", "", "agent2");
-            Equal("two agents", 2, Current(sessions, Start).Agents);
+            Equal("two agents", 2, Current(sessions, Start).Agents.Count);
             Equal("main works", Mood.Working, Current(sessions, Start).Mood);
             Send(sessions, "Stop");
             Send(sessions, "PreToolUse", "Read", "", "agent1");
             Equal("agent works on", Mood.Done, Current(sessions, Start).Mood);
-            Equal("stays for its agents", 2, Current(sessions, Start.AddMinutes(1)).Agents);
+            Equal("stays for its agents", 2, Current(sessions, Start.AddMinutes(1)).Agents.Count);
             Equal("rests beside its agents", Mood.Idle, Current(sessions, Start.AddMinutes(1)).Mood);
             Send(sessions, "PermissionRequest", "Bash", "", "agent1");
             Equal("agent needs permission", Mood.Waiting, Current(sessions, Start).Mood);
@@ -108,12 +110,39 @@ namespace ClaudeCat
             Send(sessions, "PermissionRequest", "Bash", "", "agent1");
             Send(sessions, "SubagentStop", "", "", "agent1");
             Equal("agent gave up, main works", Mood.Working, Current(sessions, Start).Mood);
-            Equal("one agent left", 1, Current(sessions, Start).Agents);
+            Equal("one agent left", 1, Current(sessions, Start).Agents.Count);
             sessions.Apply(Create("PostToolUse", "Bash", "", "agent1", "s", order - 1), Start);
-            Equal("late agent message", 1, Current(sessions, Start).Agents);
-            Equal("vanished agent", 0, Current(sessions, Start.AddMinutes(31)).Agents);
+            Equal("late agent message", 1, Current(sessions, Start).Agents.Count);
+            Equal("vanished agent", 0, Current(sessions, Start.AddMinutes(31)).Agents.Count);
             Send(sessions, "SessionEnd");
-            Equal("end stops agents", 0, Current(sessions, Start).Agents);
+            Equal("end stops agents", 0, Current(sessions, Start).Agents.Count);
+        }
+
+        // Shows what each agent does, and gives each its own look
+        // Input: none
+        // Output: none
+        private static void CheckAgentWork()
+        {
+            Sessions sessions = new Sessions();
+
+            Send(sessions, "SubagentStart", "", "", "a");
+            Equal("starts by thinking", Work.Think, Current(sessions, Start).Agents[0].Work);
+            Send(sessions, "PreToolUse", "Grep", "", "a");
+            Equal("searches", Work.Search, Current(sessions, Start.AddMinutes(2)).Agents[0].Work);
+            Send(sessions, "PostToolUse", "Grep", "", "a");
+            Equal("a quick tool stays visible", Work.Search, Current(sessions, Start.AddSeconds(1)).Agents[0].Work);
+            Equal("then thinks", Work.Think, Current(sessions, Start.AddSeconds(5)).Agents[0].Work);
+            Send(sessions, "PreToolUse", "Edit", "", "a");
+            Equal("writes", Work.Write, Current(sessions, Start).Agents[0].Work);
+            Send(sessions, "PreToolUse", "PowerShell", "", "a");
+            Equal("runs a command", Work.Type, Current(sessions, Start).Agents[0].Work);
+            Send(sessions, "SubagentStart", "", "", "b");
+            Send(sessions, "SubagentStart", "", "", "c");
+            Equal("third look", 2, Current(sessions, Start).Agents[2].Look);
+            Send(sessions, "SubagentStop", "", "", "b");
+            Equal("keeps its look", 2, Current(sessions, Start).Agents[1].Look);
+            Send(sessions, "SubagentStart", "", "", "d");
+            Equal("takes the free look", 1, Current(sessions, Start).Agents[1].Look);
         }
 
         // Survives late messages and sessions that vanished
@@ -211,7 +240,7 @@ namespace ClaudeCat
         {
             Pose[] poses = (Pose[])Enum.GetValues(typeof(Pose));
 
-            using (Bitmap sheet = new Bitmap(poses.Length * MascotArt.Width + 200, 2 * MascotArt.Height))
+            using (Bitmap sheet = new Bitmap(poses.Length * MascotArt.Width + 300, 2 * MascotArt.Height))
             using (Graphics graphics = Graphics.FromImage(sheet))
             {
                 graphics.Clear(Color.SteelBlue);
@@ -223,8 +252,9 @@ namespace ClaudeCat
                 }
                 graphics.ResetTransform();
                 graphics.TranslateTransform(poses.Length * MascotArt.Width, 0);
-                MascotArt.DrawAgents(graphics, 5, 1.2);
-                MascotArt.DrawBubble(graphics, "5 agents", 80, 200);
+                MascotArt.DrawAgents(graphics, Enumerable.Range(0, 6).Select(i => new AgentStatus { Look = i, Work = (Work)(i % 4) }).ToList(), 1.2);
+                graphics.TranslateTransform(0, MascotArt.Height);
+                MascotArt.DrawAgents(graphics, Enumerable.Range(4, 2).Select(i => new AgentStatus { Look = i, Work = Work.Search }).ToList(), 1.7);
                 sheet.Save(path, ImageFormat.Png);
             }
         }

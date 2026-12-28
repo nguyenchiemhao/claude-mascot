@@ -15,6 +15,11 @@ doing on this PC. (The first version was a cat, hence the name.)
   ones come first, then errors, finished and working ones.
 - Every running agent is a small mascot beside its session. After 4 a number
   shows how many more there are.
+- What an agent wears tells which one it is, and it keeps that while it runs:
+  hard hat, wizard hat, cap, headphones, bow, sprout. After 6 they repeat.
+- What an agent holds tells what it does: a magnifying glass for reading and
+  searching, a keyboard for commands and other tools, paper and pencil for
+  writing files, three dots for thinking.
 - Rest the mouse on a mascot to see the folder and the number of agents.
 - Click it and it says "Hi!". Drag it along the taskbar.
 - The tray icon has "Start with Windows" and "Exit".
