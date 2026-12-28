@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { TANK } from '../sim/species.js';
 import { createEnvironment } from './environment.js';
 import { createFishModel, updateFishModel } from './fish-model.js';
 
 const FIELD_OF_VIEW = 26;
-const VIEW_BOTTOM = -4;
-const VIEW_HEIGHT = 64;
-const VIEW_WIDTH = 2 * TANK.halfWidth;
-const MAX_PIXEL_RATIO = 1.5;
+// The view shows the whole height, so floating food and fish stay visible.
+const VIEW_BOTTOM = -3;
+const VIEW_HEIGHT = 66;
+const MAX_VIEW_WIDTH = 160;
+const MAX_PIXEL_RATIO = 1;
 const MAX_PELLETS = 60;
 
 // Builds the food pellets, drawn in one call
@@ -40,16 +40,16 @@ export const createScene = (canvas) => {
   const pellets = createPellets();
   const matrix = new THREE.Matrix4();
   const models = new Map();
-  let visibleWidth = VIEW_WIDTH;
+  let visibleWidth = MAX_VIEW_WIDTH;
 
-  // Fits the camera so the view never leaves the tank
+  // Fits the camera to the canvas
   // Input: none
   // Output: none
   const resize = () => {
     const width = canvas.clientWidth || 1;
     const height = canvas.clientHeight || 1;
     const aspect = width / height;
-    const visibleHeight = Math.min(VIEW_HEIGHT, VIEW_WIDTH / aspect);
+    const visibleHeight = Math.min(VIEW_HEIGHT, MAX_VIEW_WIDTH / aspect);
     const centre = VIEW_BOTTOM + visibleHeight / 2;
     const half = THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2);
 

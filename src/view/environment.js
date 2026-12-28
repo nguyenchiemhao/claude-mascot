@@ -111,7 +111,7 @@ const paintSand = () => {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(9, 5);
+  texture.repeat.set(12, 5);
   texture.anisotropy = 8;
   return texture;
 };
@@ -120,7 +120,7 @@ const paintSand = () => {
 // Input: none
 // Output: Mesh
 const createSand = () => {
-  const geometry = new THREE.PlaneGeometry(260, 150, 100, 60);
+  const geometry = new THREE.PlaneGeometry(360, 150, 130, 60);
   const { position } = geometry.attributes;
 
   geometry.rotateX(-Math.PI / 2);
