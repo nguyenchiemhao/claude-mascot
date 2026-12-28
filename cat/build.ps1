@@ -1,0 +1,23 @@
+# Compiles the cat into cat/bin, then compiles and runs its checks.
+# Input: optional path of a PNG file that shows every pose
+
+param([string]$Sheet)
+
+$ErrorActionPreference = 'Stop'
+$shared = Join-Path (Split-Path $PSScriptRoot -Parent) 'host'
+$bin = Join-Path $PSScriptRoot 'bin'
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$options = '/nologo', '/platform:x64', '/optimize+', '/warnaserror+',
+    '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Web.Extensions.dll', '/r:Accessibility.dll'
+
+New-Item -ItemType Directory -Force $bin | Out-Null
+& $csc $options "/out:$bin\Checks.exe" "$PSScriptRoot\tests\Checks.cs" `
+    "$PSScriptRoot\Sessions.cs" "$PSScriptRoot\HookEvent.cs" "$PSScriptRoot\Habits.cs" "$PSScriptRoot\CatArt.cs"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($Sheet) { & "$bin\Checks.exe" $Sheet } else { & "$bin\Checks.exe" }
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+& $csc $options /target:winexe "/out:$bin\ClaudeCat.exe" "/win32manifest:$shared\app.manifest" `
+    "$PSScriptRoot\*.cs" "$shared\Native.cs" "$shared\PauseWatcher.cs" "$shared\Log.cs" "$shared\AutoStart.cs"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Write-Output "Built $bin\ClaudeCat.exe"

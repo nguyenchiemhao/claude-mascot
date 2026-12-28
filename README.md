@@ -1,3 +1,205 @@
+# Claude Cat
+
+A small cat that sits on the Windows taskbar and shows what Claude Code is
+doing on this PC.
+
+| Claude | Cat |
+| --- | --- |
+| works | types |
+| asks a question or needs permission | waves with a red "!" until you answer |
+| has finished | jumps for joy for 6 seconds |
+| hits an API error | bristles for 20 seconds |
+| does nothing | looks at the mouse, licks its paw, stretches, naps after 5 minutes |
+
+With several sessions, waiting comes first, then an error, a finished session,
+and a working one.
+
+- Click the cat and it says "Meow!". Drag it along the taskbar.
+- Rest the mouse on it to see the folder of the session.
+- The tray icon has "Start with Windows" and "Exit".
+- The cat hides while a full-screen app is active or the PC is locked.
+
+## Build and start
+
+```powershell
+powershell -ExecutionPolicy Bypass -File cat\build.ps1
+cat\bin\ClaudeCat.exe
+```
+
+The build also runs the checks. No download is needed.
+
+## Connect it to Claude Code
+
+Add these hooks to `%USERPROFILE%\.claude\settings.json` and correct the path if
+the folder is somewhere else:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Each hook starts `ClaudeCat.exe --hook` in the background. It passes on the event,
+session, tool, agent and folder name, and nothing leaves the PC. Prompts and
+results are not kept. Without a running cat it ends at once.
+
+## Good to know
+
+- Claude sessions in the cloud do not use the hooks on this PC.
+- A session that vanishes while working is forgotten after 30 minutes.
+- Problems are logged in `%LOCALAPPDATA%\ClaudeCat\log.txt`.
+
 # Fish Desk
 
 A 3D fish tank that runs in the browser or as the Windows desktop wallpaper.

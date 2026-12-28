@@ -13,8 +13,6 @@ namespace FishDesk
     // is destroyed when Explorer restarts.
     internal class ControlWindow : Form
     {
-        private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        private const string AppName = "FishDesk";
         private const int AttachTries = 10;
         private readonly string contentFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "web");
         private readonly uint taskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
@@ -120,13 +118,7 @@ namespace FishDesk
         // Output: none
         private void CreateTray()
         {
-            ToolStripMenuItem autoStart = new ToolStripMenuItem("Start with Windows");
-
-            autoStart.Click += delegate { SetAutoStart(!IsAutoStart()); };
-            tray.ContextMenuStrip = new ContextMenuStrip();
-            tray.ContextMenuStrip.Opening += delegate { autoStart.Checked = IsAutoStart(); };
-            tray.ContextMenuStrip.Items.Add(autoStart);
-            tray.ContextMenuStrip.Items.Add("Exit", null, delegate { Application.Exit(); });
+            tray.ContextMenuStrip = AutoStart.CreateMenu();
             tray.Icon = DrawIcon();
             tray.Text = "Fish Desk";
             tray.Visible = true;
@@ -145,35 +137,6 @@ namespace FishDesk
                 graphics.FillEllipse(Brushes.Orange, 8, 7, 23, 18);
                 graphics.FillEllipse(Brushes.Black, 23, 12, 4, 4);
                 return Icon.FromHandle(bitmap.GetHicon());
-            }
-        }
-
-        // Tells whether the app starts with Windows
-        // Input: none
-        // Output: boolean
-        private static bool IsAutoStart()
-        {
-            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKey))
-            {
-                return key != null && key.GetValue(AppName) != null;
-            }
-        }
-
-        // Turns starting with Windows on or off
-        // Input: enabled
-        // Output: none
-        private static void SetAutoStart(bool enabled)
-        {
-            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey))
-            {
-                if (enabled)
-                {
-                    key.SetValue(AppName, "\"" + Application.ExecutablePath + "\"");
-                }
-                else
-                {
-                    key.DeleteValue(AppName, false);
-                }
             }
         }
 

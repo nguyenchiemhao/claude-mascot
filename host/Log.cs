@@ -1,12 +1,13 @@
 using System;
 using System.IO;
+using System.Reflection;
 
 namespace FishDesk
 {
     // Writes problems to a text file in the user's local app data folder.
     internal static class Log
     {
-        public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FishDesk");
+        public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Assembly.GetExecutingAssembly().GetName().Name);
 
         // Adds one line to the log
         // Input: message
