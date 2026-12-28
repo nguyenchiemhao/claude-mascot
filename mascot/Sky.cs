@@ -35,6 +35,16 @@ namespace ClaudeMascot
         Christmas,
     }
 
+    // What the mascot wears or holds because of the weather.
+    [Flags]
+    internal enum Gear
+    {
+        None = 0,
+        Umbrella = 1,
+        Scarf = 2,
+        Shades = 4,
+    }
+
     // The weather that the service has reported for a city.
     internal class WeatherReport
     {
@@ -148,6 +158,7 @@ namespace ClaudeMascot
         public const string Off = "Off";
         private const int Sunrise = 6;
         private const int Sunset = 18;
+        private const int Cold = 18;
 
         public DateTime Time;
         public Weather Weather;
@@ -158,6 +169,29 @@ namespace ClaudeMascot
         public bool IsDay
         {
             get { return Time.Hour >= Sunrise && Time.Hour < Sunset; }
+        }
+
+        // Real temperature, null when the weather is not real
+        public int? Temperature;
+
+        // What suits this weather
+        public Gear Gear
+        {
+            get
+            {
+                Gear gear = IsRainy ? Gear.Umbrella : Gear.None;
+
+                if (Weather == Weather.Snow || Temperature <= Cold)
+                {
+                    gear |= Gear.Scarf;
+                }
+                // Shades hide the eyes, so mild days without real news go without.
+                if (Weather == Weather.Clear && IsDay && (Temperature != null || Season == Season.Summer))
+                {
+                    gear |= Gear.Shades;
+                }
+                return gear;
+            }
         }
 
         // Tells whether dark clouds hang in the sky
@@ -198,6 +232,7 @@ namespace ClaudeMascot
             else if (!IsFixed(option) && report != null)
             {
                 sky.Weather = report.Weather;
+                sky.Temperature = report.Temperature;
             }
             return sky;
         }

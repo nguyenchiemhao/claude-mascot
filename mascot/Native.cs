@@ -42,6 +42,13 @@ namespace ClaudeMascot
         }
 
         [StructLayout(LayoutKind.Sequential)]
+        private struct LastInput
+        {
+            public int Size;
+            public int Time;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
         public struct Point
         {
             public int X;
@@ -107,6 +114,20 @@ namespace ClaudeMascot
 
         [DllImport("user32.dll")]
         public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetLastInputInfo(ref LastInput input);
+
+        // Tells how long the user has not touched mouse and keyboard
+        // Input: none
+        // Output: time, zero when Windows does not tell
+        public static TimeSpan IdleTime()
+        {
+            LastInput input = new LastInput { Size = Marshal.SizeOf(typeof(LastInput)) };
+
+            // Both count milliseconds and wrap around after 49 days.
+            return GetLastInputInfo(ref input) ? TimeSpan.FromMilliseconds(unchecked((uint)(Environment.TickCount - input.Time))) : TimeSpan.Zero;
+        }
 
         // Reads the class name of a window
         // Input: window handle

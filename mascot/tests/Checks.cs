@@ -46,6 +46,8 @@ namespace ClaudeMascot
             CheckHandback();
             CheckSky();
             CheckCloudOverSun();
+            CheckGear();
+            CheckBreaks();
             if (args.Length > 0)
             {
                 DrawSheet(args[0]);
@@ -321,6 +323,61 @@ namespace ClaudeMascot
             Equal("leaves after the handback", 0, Current(sessions, Start.AddSeconds(12)).Agents.Count);
             sessions.Apply(Create("PreToolUse", "Read", "", "a", "s", 3), Start.AddSeconds(20));
             Equal("comes back for a new message", Work.Search, Current(sessions, Start.AddSeconds(20)).Agents[0].Work);
+        }
+
+        // Dresses the mascot for the weather
+        // Input: none
+        // Output: none
+        private static void CheckGear()
+        {
+            DateTime noon = new DateTime(2026, 4, 10, 12, 0, 0);
+            DateTime summer = new DateTime(2026, 7, 10, 12, 0, 0);
+            WeatherReport sun = new WeatherReport { Weather = Weather.Clear, Temperature = 30 };
+            WeatherReport coldRain = new WeatherReport { Weather = Weather.Rain, Temperature = 12 };
+
+            Equal("umbrella in the rain", Gear.Umbrella, Sky.At(noon, "Rain", null).Gear);
+            Equal("umbrella in a storm", Gear.Umbrella, new Sky { Time = noon, Weather = Weather.Storm }.Gear);
+            Equal("scarf in the snow", Gear.Scarf, Sky.At(noon, "Snow", null).Gear);
+            Equal("cold rain", Gear.Umbrella | Gear.Scarf, Sky.At(noon, "Hanoi", coldRain).Gear);
+            Equal("shades in real sun", Gear.Shades, Sky.At(noon, "Hanoi", sun).Gear);
+            Equal("no shades at night", Gear.None, Sky.At(noon.AddHours(9), "Hanoi", sun).Gear);
+            Equal("shades in summer", Gear.Shades, Sky.At(summer, Sky.BySeason, null).Gear);
+            Equal("open eyes in spring", Gear.None, Sky.At(noon, Sky.BySeason, null).Gear);
+            Equal("nothing without news", Gear.None, Sky.At(noon, "Hanoi", null).Gear);
+            Equal("an old report is not used", Gear.None, Sky.At(noon, Sky.BySeason, coldRain).Gear);
+        }
+
+        // Works out when to remind of a break
+        // Input: none
+        // Output: none
+        private static void CheckBreaks()
+        {
+            BreakTime breaks = new BreakTime();
+
+            Equal("nothing at first", false, WorkFor(breaks, 0, 89));
+            Equal("after 90 minutes", true, WorkFor(breaks, 90, 90));
+            Equal("shows the time", TimeSpan.FromMinutes(90), breaks.Worked);
+            Equal("not all the time", false, WorkFor(breaks, 91, 104));
+            Equal("again after 15 minutes", true, WorkFor(breaks, 105, 105));
+            breaks.Update(Start.AddMinutes(106), TimeSpan.FromMinutes(4));
+            Equal("a short pause is no break", true, WorkFor(breaks, 107, 120));
+            breaks.Update(Start.AddMinutes(121), TimeSpan.FromMinutes(5));
+            Equal("starts again after a break", false, WorkFor(breaks, 122, 210));
+            Equal("90 minutes after the break", true, WorkFor(breaks, 211, 211));
+            Equal("a PC that slept was a break", false, WorkFor(breaks, 226, 300));
+            Equal("can be switched off", true, new Settings().Break.Options.Contains(Settings.NoBreak));
+        }
+
+        // Lets the user work without a pause
+        // Input: break time, first and last minute
+        // Output: true when the last minute brings a reminder
+        private static bool WorkFor(BreakTime breaks, int first, int last)
+        {
+            for (int minute = first; minute <= last; minute++)
+            {
+                breaks.Update(Start.AddMinutes(minute), TimeSpan.Zero);
+            }
+            return breaks.IsDue;
         }
 
         // Rain leaves a quarter of the sun to be seen, all day long
@@ -758,7 +815,7 @@ namespace ClaudeMascot
         {
             Pose[] poses = (Pose[])Enum.GetValues(typeof(Pose));
 
-            using (Bitmap sheet = new Bitmap(poses.Length * 2 * MascotArt.Width + 300, 3 * MascotArt.Height + 2 * SkySheetHeight))
+            using (Bitmap sheet = new Bitmap(poses.Length * 2 * MascotArt.Width + 300, 4 * MascotArt.Height + 2 * SkySheetHeight))
             using (Graphics graphics = Graphics.FromImage(sheet))
             {
                 graphics.Clear(Color.SteelBlue);
@@ -780,6 +837,12 @@ namespace ClaudeMascot
                     MascotArt.Draw(graphics, Pose.Sit, 1.2, PointF.Empty, MascotArt.HatFor(i % 10, new DateTime(2026, i < 10 ? 12 : 6, 1)));
                 }
                 DrawSkies(graphics);
+                for (int i = 0; i < poses.Length; i++)
+                {
+                    graphics.ResetTransform();
+                    graphics.TranslateTransform((i * 2 + 1) * MascotArt.Width, 3 * MascotArt.Height + 2 * SkySheetHeight);
+                    MascotArt.Draw(graphics, poses[i], 1.2, new PointF(-1, 0), i % 5, i % 3 == 2 ? Gear.Shades | Gear.Scarf : Gear.Umbrella | Gear.Scarf);
+                }
                 sheet.Save(path, ImageFormat.Png);
             }
         }
@@ -805,7 +868,7 @@ namespace ClaudeMascot
 
                 graphics.ResetTransform();
                 graphics.TranslateTransform(i % 8 * 420, 3 * MascotArt.Height + i / 8 * SkySheetHeight + SkyArt.Height);
-                MascotArt.Draw(graphics, Pose.Sit, 1.2, PointF.Empty, 1);
+                MascotArt.Draw(graphics, Pose.Sit, 1.2, PointF.Empty, 1, sky.Gear);
                 graphics.TranslateTransform(0, -SkyArt.Height);
                 SkyArt.Draw(graphics, 400, SkySheetHeight, sky, 8.2);
             }

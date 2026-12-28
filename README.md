@@ -49,6 +49,11 @@ doing on this PC.
   and stars by night (6:00 to 18:00), petals in spring, leaves in autumn, snow in
   winter. Holidays bring their own things: New Year, Tet, Valentine, 30 April,
   2 September, Mid-Autumn, Halloween and Christmas.
+- The mascots dress for that sky: an umbrella in the rain, a scarf in the snow or at
+  18 °C and below, sunglasses in the sun (with real weather, or in summer).
+- After 90 minutes at the PC a mascot stretches and asks you to take a break, for 30
+  seconds and again every 15 minutes. Five minutes without mouse and keyboard count as
+  a break. It makes no sound, and stays away in the focus mode.
 - Right-click the tray icon to change:
   - Weather: by season, auto (the real weather where you are), always rain or snow,
     the real weather of a city, or off.
@@ -57,6 +62,7 @@ doing on this PC.
   - Size: 75% to 200%.
   - Sound: Harp, Bell, Marimba, Lullaby or Off, and its volume. A choice plays it.
   - Free time: by the hour, or always the same rest.
+  - Break reminder: after 90 minutes, or off.
   - "Back to the corner", "Start with Windows", "Restart" and "Exit".
 - They hide while a full-screen app is active or the PC is locked.
 

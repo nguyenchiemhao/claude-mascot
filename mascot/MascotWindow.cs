@@ -34,6 +34,9 @@ namespace ClaudeMascot
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly Timer timer = new Timer { Interval = AwakeFrameMs };
         private readonly PauseWatcher pauses = new PauseWatcher();
+        private readonly BreakTime breaks = new BreakTime();
+        // Goes on behind a full-screen app, unlike the animation
+        private readonly Timer breakTimer = new Timer { Interval = 1000 };
         private readonly SkyWindow sky;
         private readonly NotifyIcon tray = new NotifyIcon();
         private double fromRight;
@@ -46,6 +49,8 @@ namespace ClaudeMascot
         private Point framePosition;
         private float frameScale = 1;
         private int frameWidth;
+        // Middle of the mascot that reminds of a break, 0 for none
+        private float reminderMiddle;
 
         // What the user has chosen in the menu
         public readonly Settings Settings = Settings.FromText(ReadSaved(SettingsFile));
@@ -86,6 +91,8 @@ namespace ClaudeMascot
             tray.Visible = true;
             pauses.Changed += SetHidden;
             timer.Tick += delegate { ShowFrame(); };
+            breakTimer.Tick += delegate { breaks.Update(DateTime.UtcNow, Native.IdleTime()); };
+            breakTimer.Start();
         }
 
         // Makes the window layered, on top, and never active
@@ -212,6 +219,7 @@ namespace ClaudeMascot
             {
                 SaveSessions();
                 timer.Dispose();
+                breakTimer.Dispose();
                 pauses.Dispose();
                 tray.Visible = false;
                 tray.Dispose();
@@ -344,11 +352,16 @@ namespace ClaudeMascot
             Point position = new Point(area.Right - size.Width - (int)(place * screenScale), area.Bottom - size.Height);
             bool isAsleep = false;
             float x = width;
+            Gear gear = sky.Gear;
+            bool isBreakDue = breaks.IsDue && !IsFocusOn && Settings.Break.Value != Settings.NoBreak;
+            // A mascot that waits for the user goes on waving.
+            Status reminder = isBreakDue ? shown.FirstOrDefault(status => status.Mood != Mood.Waiting) : null;
 
             frame = shown;
             framePosition = position;
             frameScale = scale;
             frameWidth = width;
+            reminderMiddle = 0;
             using (Bitmap picture = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb))
             {
                 using (Graphics graphics = Graphics.FromImage(picture))
@@ -356,7 +369,11 @@ namespace ClaudeMascot
                     foreach (Status status in shown)
                     {
                         x -= MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count);
-                        isAsleep = DrawSession(graphics, status, new PointF(position.X + x * scale, position.Y), x, scale, seconds);
+                        isAsleep = DrawSession(graphics, status, new PointF(position.X + x * scale, position.Y), x, scale, seconds, gear, status == reminder);
+                        if (status == reminder)
+                        {
+                            reminderMiddle = x + MascotArt.Width / 2f;
+                        }
                     }
                     graphics.ResetTransform();
                     graphics.ScaleTransform(scale, scale);
@@ -369,19 +386,21 @@ namespace ClaudeMascot
         }
 
         // Draws one session: its mascot with the agents on the right
-        // Input: graphics, status, place on the screen, place in the picture, scale, time
+        // Input: graphics, status, place on the screen, place in the picture, scale, time,
+        // gear, whether it reminds of a break
         // Output: true when it sleeps
-        private bool DrawSession(Graphics graphics, Status status, PointF corner, float x, float scale, double seconds)
+        private bool DrawSession(Graphics graphics, Status status, PointF corner, float x, float scale, double seconds, Gear gear, bool isReminder)
         {
             Pose pose;
 
             status.IsUrgent &= !IsFocusOn;
             pose = habits.Next(status, seconds, DateTime.Now.Hour);
+            pose = isReminder ? Pose.Stretch : pose;
             graphics.ResetTransform();
             graphics.ScaleTransform(scale, scale);
             graphics.TranslateTransform(x, 0);
             // Two that clap hands must move together.
-            MascotArt.Draw(graphics, pose, status.Clap != 0 ? seconds : seconds + x * 0.01, LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now));
+            MascotArt.Draw(graphics, pose, status.Clap != 0 ? seconds : seconds + x * 0.01, LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear);
             graphics.TranslateTransform(MascotArt.Width - AgentsOverlap, 0);
             MascotArt.DrawAgents(graphics, status.Agents, seconds);
             return pose == Pose.Sleep && status.Agents.Count == 0;
@@ -399,7 +418,8 @@ namespace ClaudeMascot
             return new PointF(x / distance, y / distance);
         }
 
-        // Draws a greeting after a click, or facts about the mascot under the mouse
+        // Draws a greeting after a click, facts about the mascot under the mouse, or
+        // the reminder of a break
         // Input: graphics
         // Output: none
         private void DrawText(Graphics graphics)
@@ -411,6 +431,10 @@ namespace ClaudeMascot
 
             if (status == null)
             {
+                if (reminderMiddle > 0)
+                {
+                    MascotArt.DrawBubble(graphics, MascotArt.Describe(breaks.Worked) + " of work. Take a break!", reminderMiddle, frameWidth);
+                }
                 return;
             }
             text = clock.Elapsed.TotalSeconds < greetUntil ? "Hi!" : Describe(status, agent);

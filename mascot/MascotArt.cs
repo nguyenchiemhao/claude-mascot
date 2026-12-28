@@ -85,16 +85,23 @@ namespace ClaudeMascot
             public int Look = -1;
             public Eyes Eyes;
             public PointF Gaze;
+            public Gear Gear;
         }
 
         // Draws the mascot in a cleared area of Width x Height
-        // Input: graphics, pose, time in seconds, gaze (-1 to 1 each way), hat from HatFor
+        // Input: graphics, pose, time in seconds, gaze (-1 to 1 each way), hat from HatFor, gear
         // Output: none
-        public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze, int look)
+        public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze, int look, Gear gear = Gear.None)
         {
             GraphicsState state = Begin(graphics, Width / 2f);
             Stance stance = new Stance { Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open, Look = look < 0 ? -1 : AgentLooks + look };
 
+            // These leave no room for an umbrella, or have a sunshade.
+            stance.Gear = pose == Pose.Sleep || pose == Pose.Beach || pose == Pose.Jump || pose == Pose.Beg ? gear & ~Gear.Umbrella : gear;
+            if ((gear & Gear.Shades) != 0)
+            {
+                stance.Eyes = Eyes.Shades;
+            }
             switch (pose)
             {
                 case Pose.Sleep:
@@ -563,6 +570,10 @@ namespace ClaudeMascot
             float top = -legs - height;
 
             graphics.TranslateTransform(stance.X, -stance.Lift);
+            if ((stance.Gear & Gear.Umbrella) != 0)
+            {
+                DrawUmbrella(graphics);
+            }
             using (Brush skin = new SolidBrush(Skin))
             {
                 if (stance.HasLegs)
@@ -582,6 +593,10 @@ namespace ClaudeMascot
                 }
                 graphics.FillRectangle(skin, -BodyWidth / 2, top, BodyWidth, height);
             }
+            if ((stance.Gear & Gear.Scarf) != 0)
+            {
+                DrawScarf(graphics, top + height * 0.6f);
+            }
             if (stance.Look >= 0)
             {
                 DrawOutfit(graphics, stance.Look, top);
@@ -589,6 +604,52 @@ namespace ClaudeMascot
             DrawEye(graphics, -3.5f * Block, top + height * 0.375f, stance);
             DrawEye(graphics, 3.5f * Block, top + height * 0.375f, stance);
             graphics.Restore(state);
+        }
+
+        // Draws an umbrella that leans on the back
+        // Input: graphics
+        // Output: none
+        private static void DrawUmbrella(Graphics graphics)
+        {
+            using (Pen pole = new Pen(Color.FromArgb(150, 110, 70), 5))
+            {
+                graphics.DrawLine(pole, 45, -22, 6, -148);
+            }
+            DrawCanopy(graphics, new RectangleF(-48, -154, 108, 84), 180, Color.FromArgb(45, 105, 215), Color.FromArgb(150, 200, 255));
+        }
+
+        // Draws the striped cloth of an umbrella or a sunshade
+        // Input: graphics, box of the whole ellipse, first angle, two colors
+        // Output: none
+        private static void DrawCanopy(Graphics graphics, RectangleF box, float angle, Color first, Color second)
+        {
+            using (Pen line = new Pen(Ink, 3))
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    using (Brush stripe = new SolidBrush(i % 2 == 0 ? first : second))
+                    {
+                        graphics.FillPie(stripe, box.X, box.Y, box.Width, box.Height, angle + i * 36, 36);
+                    }
+                }
+                graphics.DrawPie(line, box.X, box.Y, box.Width, box.Height, angle, 180);
+            }
+        }
+
+        // Draws a scarf around the body
+        // Input: graphics, its upper edge
+        // Output: none
+        private static void DrawScarf(Graphics graphics, float top)
+        {
+            using (Brush wool = new SolidBrush(Color.FromArgb(40, 150, 110)))
+            using (Pen line = new Pen(Ink, 2.5f))
+            {
+                graphics.FillRectangle(wool, 14, top + 4, 13, 24);
+                graphics.FillRectangle(Brushes.White, 14, top + 18, 13, 4);
+                graphics.DrawRectangle(line, 14, top + 4, 13, 24);
+                graphics.FillRectangle(wool, -39, top, 78, 10);
+                graphics.DrawRectangle(line, -39, top, 78, 10);
+            }
         }
 
         // Draws one arm
@@ -625,7 +686,7 @@ namespace ClaudeMascot
                     case Eyes.Shades:
                         graphics.FillRectangle(ink, x - 13, y - 7, 26, 15);
                         graphics.FillRectangle(ink, x < 0 ? x : x - 22, y - 7, 22, 4);
-                        graphics.FillRectangle(Brushes.White, x - 9, y - 4, 6, 3);
+                        graphics.FillRectangle(Brushes.White, x - 6 + stance.Gaze.X * 5, y - 2 + stance.Gaze.Y * 3, 6, 3);
                         break;
                     case Eyes.Crossed:
                         graphics.DrawLine(line, x - 5, y - 5, x + 5, y + 5);
@@ -867,7 +928,6 @@ namespace ClaudeMascot
         // Output: none
         private static void DrawBeach(Graphics graphics, Stance stance, double time)
         {
-            Color[] stripes = { Color.Crimson, Color.White, Color.Crimson, Color.White, Color.Crimson };
             float wave = Wave(time, 3) * 4;
 
             using (Pen line = new Pen(Ink, 3))
@@ -880,14 +940,7 @@ namespace ClaudeMascot
                 graphics.FillRectangle(Brushes.White, -92 + wave, -9 - wave * 0.4f, 5, 9 + wave * 0.4f);
                 graphics.FillPie(sand, -110, -14, 172, 28, 180, 180);
                 graphics.DrawLine(pole, -62, -6, -46, -112);
-                for (int i = 0; i < stripes.Length; i++)
-                {
-                    using (Brush stripe = new SolidBrush(stripes[i]))
-                    {
-                        graphics.FillPie(stripe, -106, -128, 124, 84, 188 + i * 36, 36);
-                    }
-                }
-                graphics.DrawPie(line, -106, -128, 124, 84, 188, 180);
+                DrawCanopy(graphics, new RectangleF(-106, -128, 124, 84), 188, Color.Crimson, Color.White);
                 stance.Eyes = Eyes.Shades;
                 stance.HasLegs = false;
                 stance.Lift = 9;

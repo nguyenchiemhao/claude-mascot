@@ -33,10 +33,13 @@ namespace ClaudeMascot
 
         public readonly Setting Weather = new Setting("Weather", Sky.BySeason, Sky.BySeason, Sky.Auto, "Rain", "Snow", "Hanoi", "Da Nang", "Ho Chi Minh City", "Singapore", "Tokyo", "London", "New York", Sky.Off);
 
+        public const string NoBreak = "Off";
+        public readonly Setting Break = new Setting("Break reminder", "After 90 minutes", "After 90 minutes", NoBreak);
+
         // Lists the settings in the order of the menu
         public Setting[] All
         {
-            get { return new[] { Size, Sound, Volume, Rest, Weather }; }
+            get { return new[] { Size, Sound, Volume, Rest, Weather, Break }; }
         }
 
         // Gets the size, 1 for 100%

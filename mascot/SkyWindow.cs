@@ -52,6 +52,22 @@ namespace ClaudeMascot
             get { return settings.Weather.Value != Sky.Off; }
         }
 
+        // What the mascots wear for this sky, nothing without a sky
+        public Gear Gear
+        {
+            get { return IsWanted ? Now().Gear : Gear.None; }
+        }
+
+        // Describes the sky of this moment
+        // Input: none
+        // Output: sky
+        private Sky Now()
+        {
+            string option = settings.Weather.Value;
+
+            return Sky.At(DateTime.Now, option, service.Current(option));
+        }
+
         // Describes the real weather for the menu; the service asks to be named
         // Input: none
         // Output: text, the problem when there is no report, empty without both
@@ -71,7 +87,6 @@ namespace ClaudeMascot
         // Output: none
         public void ShowFrame(Point corner, int width, float scale, double seconds)
         {
-            string option = settings.Weather.Value;
             int above = (int)Math.Ceiling(SkyArt.Height * scale);
             int height = above + (int)Math.Ceiling(MascotArt.Height * scale);
 
@@ -89,7 +104,7 @@ namespace ClaudeMascot
                 using (Graphics graphics = Graphics.FromImage(picture))
                 {
                     graphics.ScaleTransform(scale, scale);
-                    SkyArt.Draw(graphics, width / scale, height / scale, Sky.At(DateTime.Now, option, service.Current(option)), seconds);
+                    SkyArt.Draw(graphics, width / scale, height / scale, Now(), seconds);
                 }
                 Native.Present(Handle, picture, new Point(corner.X, corner.Y - above));
             }
