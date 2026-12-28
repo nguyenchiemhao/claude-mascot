@@ -40,6 +40,7 @@ namespace ClaudeMascot
                     if (project != "")
                     {
                         hook.Folder = HookEvent.LastPart(project);
+                        hook.Path = project;
                     }
                     Send(mascot, hook.ToText());
                 }

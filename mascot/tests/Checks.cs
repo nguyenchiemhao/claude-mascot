@@ -45,6 +45,7 @@ namespace ClaudeMascot
             CheckLinks();
             CheckClaudeApps();
             CheckCloud();
+            CheckHiding();
             CheckHandback();
             CheckSky();
             CheckCloudOverSun();
@@ -324,6 +325,34 @@ namespace ClaudeMascot
             Equal("nothing open starts the desktop app", "claude://claude.ai/new", choose(new[] { "chrome.exe" }, all));
             Equal("nothing open and no desktop app", "vscode://anthropic.claude-code/open", choose(new string[0], onlyEditor));
             Equal("no app at all", "", choose(new string[0], none));
+        }
+
+        // Hides a session until the user writes to it again
+        // Input: none
+        // Output: none
+        private static void CheckHiding()
+        {
+            Sessions sessions = new Sessions();
+            Sessions restarted = new Sessions();
+            HookEvent hook = Create("UserPromptSubmit", "", "", "", "s", 1);
+            Func<Sessions, DateTime, string> show = (all, now) => string.Join(" ", all.Visible(now, 5).Select(status => status.Session));
+
+            hook.Path = @"D:\work\app";
+            sessions.Apply(hook, Start);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "t", 1), Start.AddSeconds(1));
+            Equal("path of a session", @"D:\work\app", sessions.List(Start.AddSeconds(1), (app, since) => true).Where(status => status.Session == "s").Select(status => status.Path).First());
+            Equal("both are visible", "s t", show(sessions, Start.AddSeconds(2)));
+            sessions.Hide("s");
+            sessions.Hide("unknown");
+            Equal("hidden session", "t", show(sessions, Start.AddSeconds(3)));
+            Equal("a hidden session makes no sound", null, sessions.Apply(Create("PermissionRequest", "Bash", "", "", "s", 2), Start.AddSeconds(4)));
+            Equal("it stays away while it waits", "t", show(sessions, Start.AddSeconds(5)));
+            Equal("the hotkey leaves it alone", null, sessions.NextWaiting(Start.AddSeconds(5), (app, since) => true));
+            Equal("the menu still lists it", 2, sessions.List(Start.AddSeconds(5), (app, since) => true).Count);
+            restarted.Restore(sessions.ToText(), (app, since) => true);
+            Equal("still hidden after a restart", "t", show(restarted, Start.AddSeconds(6)));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 3), Start.AddSeconds(7));
+            Equal("a new message brings it back", "s t", show(sessions, Start.AddSeconds(8)));
         }
 
         // Reads the news of cloud sessions, and refuses what others may write
@@ -1069,6 +1098,7 @@ namespace ClaudeMascot
             Equal("session", "s1", carried.Session);
             Equal("tool", "Bash", carried.Tool);
             Equal("folder name", "b\u1ec3 c\u00e1", carried.Folder);
+            Equal("whole path", "D:\\work\\b\u1ec3 c\u00e1", carried.Path);
             Equal("order", 7L, carried.Order);
             Equal("no agent", "", carried.Agent);
             Equal("not JSON", null, HookEvent.FromJson("nonsense", 1));

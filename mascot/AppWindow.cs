@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -114,6 +115,21 @@ namespace ClaudeMascot
             isShown = Show(open.Find(id => app.IsFile(all[id].File)), "", out isRight);
             // The window of the desktop app is Claude already; a link would leave the open chat.
             return (isShown && !app.IsEditor) || Start(app.Link) || isShown;
+        }
+
+        // Shows the folder of a session. Any program can send events to the mascot, so
+        // only a folder that exists is opened, and never a file.
+        // Input: path
+        // Output: none
+        public static void OpenFolder(string path)
+        {
+            if (Directory.Exists(path))
+            {
+                // Explorer does not understand a slash in a path.
+                using (Process.Start("explorer.exe", "\"" + Path.GetFullPath(path) + "\""))
+                {
+                }
+            }
         }
 
         // Opens a link in its app

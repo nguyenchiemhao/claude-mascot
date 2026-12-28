@@ -60,6 +60,9 @@ doing on this PC.
 - Click a mascot, or one of its agents, to open its session: the desktop app and
   VS Code show the session itself, a terminal only comes to the front. Drag it
   along the taskbar.
+- Right-click a mascot to open its session, to open the folder of the project, or to
+  hide the session. A hidden session shows nothing and makes no sound, even when it needs
+  you, until you write to it again. The tray menu still lists it.
 - Click the idle mascot to open Claude: the desktop app, or a new Claude tab in VS Code,
   Cursor, Windsurf or VSCodium with the Claude Code extension. The one you used last
   comes to the front; when none is open, one is started. Without any of them the
@@ -189,7 +192,7 @@ Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the e
 session, tool, agent and folder name to the mascot on this PC, and the text of a
 question to you, which is shown but never saved. Prompts, commands and results are not
 passed on. Only these are saved: the open sessions
-(id, link, folder, tool names, times), the hats of your projects, the totals of the day,
+(id, link, path of the folder, tool names, times), the hats of your projects, the totals of the day,
 your settings and the place on the taskbar. Nothing leaves the PC, with
 two exceptions. With Cloud sessions on, the mascot listens to your channel at ntfy.sh,
 which sees your IP address. And if you choose Auto or a city under Weather, the mascot asks

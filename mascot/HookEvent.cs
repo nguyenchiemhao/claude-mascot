@@ -10,7 +10,7 @@ namespace ClaudeMascot
     // user are taken, to show them.
     internal class HookEvent
     {
-        private const int FieldCount = 12;
+        private const int FieldCount = 13;
         private const int LongestQuestion = 200;
 
         public string Name = "";
@@ -20,6 +20,9 @@ namespace ClaudeMascot
         public string Agent = "";
         public string Folder = "";
         public string AgentType = "";
+
+        // Whole path of the project, empty for a cloud session
+        public string Path = "";
 
         // Kind of app that runs the session, and its own id for the session
         public string Host = "";
@@ -63,6 +66,7 @@ namespace ClaudeMascot
                 Agent = Read(fields, "agent_id"),
                 AgentType = Read(fields, "agent_type"),
                 Folder = LastPart(Read(fields, "cwd")),
+                Path = Read(fields, "cwd"),
                 Order = order,
                 Question = ReadQuestion(fields),
             };
@@ -97,6 +101,7 @@ namespace ClaudeMascot
                 Host = parts[9],
                 HostSession = parts[10],
                 Question = parts[11],
+                Path = parts[12],
             };
         }
 
@@ -105,7 +110,7 @@ namespace ClaudeMascot
         // Output: text
         public string ToText()
         {
-            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession, Question);
+            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession, Question, Path);
         }
 
         // Reads one text field

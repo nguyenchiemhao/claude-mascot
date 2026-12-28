@@ -72,6 +72,12 @@ namespace ClaudeMascot
             get { return App == Sessions.CloudApp; }
         }
 
+        // Id of the session, empty for the idle mascot
+        public string Session = "";
+
+        // Whole path of the project, empty when unknown
+        public string Path = "";
+
         // Folder as the user reads it
         public string Name
         {
@@ -168,6 +174,11 @@ namespace ClaudeMascot
             public Mood Mood;
             public Mood MoodBeforeWait;
             public string Folder = "";
+            public string Path = "";
+            public string Id = "";
+
+            // True from the wish of the user until the next message to the session
+            public bool IsHidden;
             public string WaitingTool = "";
             public string WaitingAgent = "";
 
@@ -300,7 +311,7 @@ namespace ClaudeMascot
         public Status NextWaiting(DateTime now, Func<int, DateTime, bool> isOpen)
         {
             return all.Values
-                .Where(session => IsOpen(session, now, isOpen))
+                .Where(session => !session.IsHidden && IsOpen(session, now, isOpen))
                 .Select(session => new { session.Since, session.WaitingSince, Status = StatusOf(session, now) })
                 .Where(item => item.Status.Mood == Mood.Waiting || item.Status.Question != "")
                 .OrderByDescending(item => item.Status.Mood == Mood.Waiting)
@@ -336,8 +347,11 @@ namespace ClaudeMascot
                 all.Add(hook.Session, session);
             }
             session.LastNews = now;
+            session.Id = hook.Session;
             session.Folder = hook.Folder;
+            session.Path = hook.Path;
             session.Look = HatOf(hook.Folder);
+            session.IsHidden &= hook.Name != "UserPromptSubmit";
             session.App = hook.App;
             session.Link = SessionLink.For(hook.Host, hook.HostSession, hook.Session);
             FollowAgents(session, hook, now);
@@ -373,7 +387,20 @@ namespace ClaudeMascot
             session.Mood = mood.Value;
             session.Since = now;
             session.LeaveAt = session.ChatUntil = null;
-            return startsWaiting ? Mood.Waiting : isAllDone ? Mood.Done : (Mood?)null;
+            return session.IsHidden ? null : startsWaiting ? Mood.Waiting : isAllDone ? Mood.Done : (Mood?)null;
+        }
+
+        // Hides a session until the user writes to it again
+        // Input: id
+        // Output: none
+        public void Hide(string id)
+        {
+            Session session;
+
+            if (all.TryGetValue(id, out session))
+            {
+                session.IsHidden = true;
+            }
         }
 
         // Forgets all cloud sessions, when the user does not want to see them
@@ -399,6 +426,7 @@ namespace ClaudeMascot
             }
             FollowLeisure(now);
             shown = all.Values
+                .Where(session => !session.IsHidden)
                 .Select(session => new { session.Number, session.Since, Status = StatusOf(session, now) })
                 .Where(item => IsBusy(item.Status))
                 .OrderByDescending(item => item.Status.Mood)
@@ -427,7 +455,7 @@ namespace ClaudeMascot
         // Output: none
         private void FollowLeisure(DateTime now)
         {
-            List<Session> resting = all.Values.Where(session => session.Mood == Mood.Done && now >= RestStart(session, now) && !HasRunningAgents(session, now)).ToList();
+            List<Session> resting = all.Values.Where(session => !session.IsHidden && session.Mood == Mood.Done && now >= RestStart(session, now) && !HasRunningAgents(session, now)).ToList();
             bool isJoined = false;
 
             foreach (Session session in resting)
@@ -549,7 +577,9 @@ namespace ClaudeMascot
                 // The cloud reports only the tools that ask the user something.
                 Work = session.App == CloudApp ? Work.Type : WorkWith(session.Tool, session.RunningTools > 0, now - session.ToolNews),
                 IsParty = isParty && mood == Mood.Done,
+                Session = session.Id,
                 Folder = session.Folder,
+                Path = session.Path,
                 Look = session.Look,
                 App = session.App,
                 Link = session.Link,

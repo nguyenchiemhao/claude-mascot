@@ -66,6 +66,8 @@ namespace ClaudeMascot
         private double lastBusy;
         // Until when the cat enjoys a stroke
         private double strokedUntil;
+        // Menu of the last mascot that got a right click
+        private ContextMenuStrip mascotMenu;
         private string cloudTopic = "";
         // Listens to cloud sessions, null while they are off
         private CloudListener cloud;
@@ -328,6 +330,11 @@ namespace ClaudeMascot
             Status status;
 
             base.OnMouseUp(e);
+            if (e.Button == MouseButtons.Right)
+            {
+                ShowMenu();
+                return;
+            }
             if (e.Button != MouseButtons.Left || !isPressed)
             {
                 return;
@@ -352,6 +359,47 @@ namespace ClaudeMascot
                 }
                 greetUntil = clock.Elapsed.TotalSeconds + GreetSeconds;
             }
+            ShowFrame();
+        }
+
+        // Shows the menu of the mascot under the mouse
+        // Input: none
+        // Output: none
+        private void ShowMenu()
+        {
+            AgentStatus agent;
+            float middle;
+            Status status = FindUnderMouse(out agent, out middle);
+            IntPtr previous = Native.GetForegroundWindow();
+
+            if (status == null || IsCatUnderMouse())
+            {
+                return;
+            }
+            if (mascotMenu != null)
+            {
+                mascotMenu.Dispose();
+            }
+            mascotMenu = MascotMenu.Create(status, this);
+            mascotMenu.Closed += (sender, e) =>
+            {
+                if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked || e.CloseReason == ToolStripDropDownCloseReason.Keyboard)
+                {
+                    Native.SetForegroundWindow(previous);
+                }
+            };
+            // Without the focus the menu would not notice a click on another app.
+            Native.SetForegroundWindow(Handle);
+            mascotMenu.Show(Cursor.Position);
+        }
+
+        // Hides a session until the user writes to it again
+        // Input: session id
+        // Output: none
+        public void Hide(string session)
+        {
+            sessions.Hide(session);
+            SaveSessions();
             ShowFrame();
         }
 
@@ -392,6 +440,10 @@ namespace ClaudeMascot
                 if (cloud != null)
                 {
                     cloud.Dispose();
+                }
+                if (mascotMenu != null)
+                {
+                    mascotMenu.Dispose();
                 }
                 timer.Dispose();
                 breakTimer.Dispose();
