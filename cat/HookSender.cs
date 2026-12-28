@@ -18,7 +18,7 @@ namespace ClaudeCat
         // Output: none
         public static void Run()
         {
-            IntPtr cat = Native.FindWindow(null, CatWindow.WindowTitle);
+            IntPtr cat = Native.FindWindow(null, MascotWindow.WindowTitle);
             HookEvent hook;
 
             if (cat == IntPtr.Zero)

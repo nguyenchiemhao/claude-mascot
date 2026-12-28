@@ -1,4 +1,4 @@
-# Compiles the cat into cat/bin, then compiles and runs its checks.
+# Compiles the mascot into cat/bin, then compiles and runs its checks.
 # Input: optional path of a PNG file that shows every pose
 
 param([string]$Sheet)
@@ -12,7 +12,7 @@ $options = '/nologo', '/platform:x64', '/optimize+', '/warnaserror+',
 
 New-Item -ItemType Directory -Force $bin | Out-Null
 & $csc $options "/out:$bin\Checks.exe" "$PSScriptRoot\tests\Checks.cs" `
-    "$PSScriptRoot\Sessions.cs" "$PSScriptRoot\HookEvent.cs" "$PSScriptRoot\Habits.cs" "$PSScriptRoot\CatArt.cs"
+    "$PSScriptRoot\Sessions.cs" "$PSScriptRoot\HookEvent.cs" "$PSScriptRoot\Habits.cs" "$PSScriptRoot\MascotArt.cs"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($Sheet) { & "$bin\Checks.exe" $Sheet } else { & "$bin\Checks.exe" }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

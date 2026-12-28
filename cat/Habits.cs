@@ -5,16 +5,16 @@ namespace ClaudeCat
     internal enum Pose
     {
         Sit,
-        Lick,
+        Scuttle,
         Stretch,
         Sleep,
         Type,
         Wave,
         Jump,
-        Bristle,
+        Shake,
     }
 
-    // Decides what the cat does, including its lazy habits.
+    // Decides what the mascot does, including its lazy habits.
     internal class Habits
     {
         private const double NapAfterSeconds = 300;
@@ -22,10 +22,10 @@ namespace ClaudeCat
         private readonly Random random;
         private double lastActive;
         private double gestureStart;
-        private Pose gesture = Pose.Lick;
+        private Pose gesture = Pose.Scuttle;
         private bool isAsleep;
 
-        // Creates a cat that is awake
+        // Creates a mascot that is awake
         // Input: random
         // Output: none
         public Habits(Random random)
@@ -34,7 +34,7 @@ namespace ClaudeCat
             gestureStart = 8;
         }
 
-        // Keeps the cat awake, or wakes it with a stretch
+        // Keeps the mascot awake, or wakes it with a stretch
         // Input: time in seconds
         // Output: none
         public void Touch(double seconds)
@@ -67,7 +67,7 @@ namespace ClaudeCat
             }
             if (seconds >= gestureStart + GestureSeconds)
             {
-                gesture = random.Next(3) == 0 ? Pose.Stretch : Pose.Lick;
+                gesture = random.Next(3) == 0 ? Pose.Stretch : Pose.Scuttle;
                 gestureStart = seconds + 12 + random.NextDouble() * 18;
             }
             return seconds >= gestureStart ? gesture : Pose.Sit;
@@ -87,7 +87,7 @@ namespace ClaudeCat
                 case Mood.Done:
                     return Pose.Jump;
                 default:
-                    return Pose.Bristle;
+                    return Pose.Shake;
             }
         }
     }

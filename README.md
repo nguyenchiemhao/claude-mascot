@@ -1,23 +1,24 @@
 # Claude Cat
 
-A small cat that sits on the Windows taskbar and shows what Claude Code is
-doing on this PC.
+The Claude mascot sits on the Windows taskbar and shows what Claude Code is
+doing on this PC. (The first version was a cat, hence the name.)
 
-| Claude | Cat |
+| Claude | Mascot |
 | --- | --- |
 | works | types |
 | asks a question or needs permission | waves with a red "!" until you answer |
 | has finished | jumps for joy for 6 seconds |
-| hits an API error | bristles for 20 seconds |
-| does nothing | looks at the mouse, licks its paw, stretches, naps after 5 minutes |
+| hits an API error | shakes with crossed eyes for 20 seconds |
+| does nothing | looks at the mouse, scuttles, stretches, naps after 5 minutes |
 
-With several sessions, waiting comes first, then an error, a finished session,
-and a working one.
-
-- Click the cat and it says "Meow!". Drag it along the taskbar.
-- Rest the mouse on it to see the folder of the session.
+- Every busy session has its own mascot, 5 at most. If there are more, waiting
+  ones come first, then errors, finished and working ones.
+- Every running agent is a small mascot beside its session. After 4 a number
+  shows how many more there are.
+- Rest the mouse on a mascot to see the folder and the number of agents.
+- Click it and it says "Hi!". Drag it along the taskbar.
 - The tray icon has "Start with Windows" and "Exit".
-- The cat hides while a full-screen app is active or the PC is locked.
+- They hide while a full-screen app is active or the PC is locked.
 
 ## Build and start
 
@@ -185,6 +186,36 @@ the folder is somewhere else:
           }
         ]
       }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "args": [
+              "--hook"
+            ],
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -192,12 +223,12 @@ the folder is somewhere else:
 
 Each hook starts `ClaudeCat.exe --hook` in the background. It passes on the event,
 session, tool, agent and folder name, and nothing leaves the PC. Prompts and
-results are not kept. Without a running cat it ends at once.
+results are not kept. Without a running mascot it ends at once.
 
 ## Good to know
 
 - Claude sessions in the cloud do not use the hooks on this PC.
-- A session that vanishes while working is forgotten after 30 minutes.
+- A session or agent that vanishes while working is forgotten after 30 minutes.
 - Problems are logged in `%LOCALAPPDATA%\ClaudeCat\log.txt`.
 
 # Fish Desk

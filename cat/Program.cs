@@ -7,7 +7,7 @@ namespace ClaudeCat
 {
     internal static class Program
     {
-        // Starts the cat, or passes on one hook event when called with --hook
+        // Starts the mascot, or passes on one hook event when called with --hook
         // Input: arguments
         // Output: none
         [STAThread]
@@ -29,7 +29,7 @@ namespace ClaudeCat
                 Application.ThreadException += (sender, e) => Log.Write(e.Exception.ToString());
                 AppDomain.CurrentDomain.UnhandledException += (sender, e) => Log.Write(e.ExceptionObject.ToString());
                 Application.EnableVisualStyles();
-                Application.Run(new CatWindow());
+                Application.Run(new MascotWindow());
             }
         }
     }

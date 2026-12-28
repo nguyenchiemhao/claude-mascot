@@ -1,23 +1,27 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using FishDesk;
 
 namespace ClaudeCat
 {
-    // The cat on the taskbar: shows the mood, follows the mouse, can be dragged.
-    internal class CatWindow : Form
+    // The mascots on the taskbar: one for each busy session, or a single idle one.
+    internal class MascotWindow : Form
     {
-        // The hook finds the cat by this title
+        // The hook finds the app by this title
         public const string WindowTitle = "ClaudeCat.Events";
         private const int AwakeFrameMs = 50;
         private const int AsleepFrameMs = 150;
-        private const double MeowSeconds = 1.6;
+        private const double GreetSeconds = 1.6;
+        private const int MostSessions = 5;
+        private const int AgentsOverlap = 12;
         private const int DragThreshold = 4;
         private static readonly string PlaceFile = Path.Combine(Log.Folder, "place.txt");
         private readonly Sessions sessions = new Sessions();
@@ -27,16 +31,16 @@ namespace ClaudeCat
         private readonly PauseWatcher pauses = new PauseWatcher();
         private readonly NotifyIcon tray = new NotifyIcon();
         private double fromRight;
-        private double meowUntil;
+        private double greetUntil;
         private int dragStart;
         private double dragFromRight;
         private bool isPressed;
         private bool isDragged;
 
-        // Creates the cat at the place where the user left it
+        // Creates the window at the place where the user left it
         // Input: none
         // Output: none
-        public CatWindow()
+        public MascotWindow()
         {
             Text = WindowTitle;
             FormBorderStyle = FormBorderStyle.None;
@@ -47,7 +51,7 @@ namespace ClaudeCat
             fromRight = LoadPlace();
             tray.ContextMenuStrip = AutoStart.CreateMenu();
             tray.Icon = DrawIcon();
-            tray.Text = "Claude Cat";
+            tray.Text = "Claude Mascot";
             tray.Visible = true;
             pauses.Changed += SetHidden;
             timer.Tick += delegate { ShowFrame(); };
@@ -67,7 +71,7 @@ namespace ClaudeCat
             }
         }
 
-        // Keeps focus on the active app when the cat appears
+        // Keeps focus on the active app when the mascot appears
         // Input: none
         // Output: true
         protected override bool ShowWithoutActivation
@@ -119,7 +123,7 @@ namespace ClaudeCat
             }
         }
 
-        // Moves the cat along the taskbar
+        // Moves the mascots along the taskbar
         // Input: event
         // Output: none
         protected override void OnMouseMove(MouseEventArgs e)
@@ -135,7 +139,7 @@ namespace ClaudeCat
             }
         }
 
-        // Ends a drag, or meows after a click
+        // Ends a drag, or greets after a click
         // Input: event
         // Output: none
         protected override void OnMouseUp(MouseEventArgs e)
@@ -153,7 +157,7 @@ namespace ClaudeCat
             }
             else
             {
-                meowUntil = clock.Elapsed.TotalSeconds + MeowSeconds;
+                greetUntil = clock.Elapsed.TotalSeconds + GreetSeconds;
             }
             ShowFrame();
         }
@@ -190,7 +194,7 @@ namespace ClaudeCat
             }
         }
 
-        // Hides the cat behind a full-screen app
+        // Hides the mascots behind a full-screen app
         // Input: hidden
         // Output: none
         private void SetHidden(bool hidden)
@@ -199,57 +203,101 @@ namespace ClaudeCat
             Visible = !hidden;
         }
 
-        // Draws the cat for this moment
+        // Draws all mascots for this moment, the first one on the right
         // Input: none
         // Output: none
         private void ShowFrame()
         {
             double seconds = clock.Elapsed.TotalSeconds;
-            Status status = sessions.Current(DateTime.UtcNow);
-            Pose pose = habits.Next(status.Mood, seconds);
+            List<Status> shown = sessions.Visible(DateTime.UtcNow, MostSessions);
             float scale = GetScale();
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            Size size = new Size((int)Math.Ceiling(CatArt.Width * scale), (int)Math.Ceiling(CatArt.Height * scale));
-            Point position;
+            int width = shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents));
+            Size size = new Size((int)Math.Ceiling(width * scale), (int)Math.Ceiling(MascotArt.Height * scale));
+            double place = Math.Max(0, Math.Min(fromRight, (area.Width - size.Width) / scale));
+            Point position = new Point(area.Right - size.Width - (int)(place * scale), area.Bottom - size.Height);
+            bool isAsleep = false;
+            float x = width;
 
-            fromRight = Math.Max(0, Math.Min(fromRight, (area.Width - size.Width) / scale));
-            position = new Point(area.Right - size.Width - (int)(fromRight * scale), area.Bottom - size.Height);
-            timer.Interval = pose == Pose.Sleep ? AsleepFrameMs : AwakeFrameMs;
             using (Bitmap picture = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb))
             {
                 using (Graphics graphics = Graphics.FromImage(picture))
                 {
+                    foreach (Status status in shown)
+                    {
+                        x -= MascotArt.Width + MascotArt.AgentsWidth(status.Agents);
+                        isAsleep = DrawSession(graphics, status, new PointF(position.X + x * scale, position.Y), x, scale, seconds);
+                    }
+                    graphics.ResetTransform();
                     graphics.ScaleTransform(scale, scale);
-                    CatArt.Draw(graphics, pose, seconds, LookAtMouse(position, scale), ChooseText(status, position, scale, seconds));
+                    DrawText(graphics, shown, position, scale, width);
                 }
                 CatNative.Present(Handle, picture, position);
             }
+            timer.Interval = isAsleep && shown.Count == 1 ? AsleepFrameMs : AwakeFrameMs;
         }
 
-        // Finds where the mouse is, seen from the cat's eyes
-        // Input: window position, scale
-        // Output: gaze, -1 to 1 each way
-        private static PointF LookAtMouse(Point position, float scale)
+        // Draws one session: its mascot with the agents on the right
+        // Input: graphics, status, place on the screen, place in the picture, scale, time
+        // Output: true when it sleeps
+        private bool DrawSession(Graphics graphics, Status status, PointF corner, float x, float scale, double seconds)
         {
-            float x = Cursor.Position.X - (position.X + CatArt.Width * scale / 2);
-            float y = Cursor.Position.Y - (position.Y + CatArt.Height * scale * 0.58f);
+            Pose pose = habits.Next(status.Mood, seconds);
+
+            graphics.ResetTransform();
+            graphics.ScaleTransform(scale, scale);
+            graphics.TranslateTransform(x, 0);
+            MascotArt.Draw(graphics, pose, seconds + x * 0.01, LookAtMouse(corner, scale));
+            graphics.TranslateTransform(MascotArt.Width - AgentsOverlap, 0);
+            MascotArt.DrawAgents(graphics, status.Agents, seconds);
+            return pose == Pose.Sleep && status.Agents == 0;
+        }
+
+        // Finds where the mouse is, seen from the eyes of a mascot
+        // Input: its place on the screen, scale
+        // Output: gaze, -1 to 1 each way
+        private static PointF LookAtMouse(PointF corner, float scale)
+        {
+            float x = Cursor.Position.X - (corner.X + MascotArt.Width * scale / 2);
+            float y = Cursor.Position.Y - (corner.Y + MascotArt.Height * scale * 0.7f);
             float distance = Math.Max(120 * scale, (float)Math.Sqrt(x * x + y * y));
 
             return new PointF(x / distance, y / distance);
         }
 
-        // Chooses the bubble text: a meow, or the folder while the mouse is on the cat
-        // Input: status, window position, scale, time
-        // Output: text, empty for no bubble
-        private string ChooseText(Status status, Point position, float scale, double seconds)
+        // Draws a greeting after a click, or the folder of the session under the mouse
+        // Input: graphics, statuses, window position, scale, picture width
+        // Output: none
+        private void DrawText(Graphics graphics, List<Status> shown, Point position, float scale, int width)
         {
-            RectangleF cat = new RectangleF(position.X + 50 * scale, position.Y + 45 * scale, 80 * scale, 105 * scale);
+            float mouseX = (Cursor.Position.X - position.X) / scale;
+            float mouseY = (Cursor.Position.Y - position.Y) / scale;
+            bool isInside = mouseY >= MascotArt.Height / 2 && mouseY < MascotArt.Height;
+            bool isGreeting = clock.Elapsed.TotalSeconds < greetUntil;
+            float right = width;
+            float left;
 
-            if (seconds < meowUntil)
+            foreach (Status status in shown)
             {
-                return "Meow!";
+                left = right - MascotArt.Width - MascotArt.AgentsWidth(status.Agents);
+                if (isInside && mouseX >= left && mouseX < right)
+                {
+                    if (isGreeting || status.Folder != "")
+                    {
+                        MascotArt.DrawBubble(graphics, isGreeting ? "Hi!" : Describe(status), left + MascotArt.Width / 2f, width);
+                    }
+                    return;
+                }
+                right = left;
             }
-            return status.Mood != Mood.Idle && cat.Contains(Cursor.Position) ? status.Folder : "";
+        }
+
+        // Describes a session in a few words
+        // Input: status
+        // Output: text
+        private static string Describe(Status status)
+        {
+            return status.Agents == 0 ? status.Folder : status.Folder + ", " + status.Agents + (status.Agents == 1 ? " agent" : " agents");
         }
 
         // Gets the scale of the screen
@@ -297,7 +345,7 @@ namespace ClaudeCat
             }
         }
 
-        // Draws the cat's face as the tray icon
+        // Draws the mascot as the tray icon
         // Input: none
         // Output: icon
         private static Icon DrawIcon()
@@ -305,9 +353,9 @@ namespace ClaudeCat
             using (Bitmap bitmap = new Bitmap(32, 32))
             using (Graphics graphics = Graphics.FromImage(bitmap))
             {
-                graphics.ScaleTransform(0.46f, 0.46f);
-                graphics.TranslateTransform(-55, -46);
-                CatArt.Draw(graphics, Pose.Sit, 1, PointF.Empty, "");
+                graphics.ScaleTransform(0.33f, 0.33f);
+                graphics.TranslateTransform(-14, -70);
+                MascotArt.Draw(graphics, Pose.Sit, 1, PointF.Empty);
                 return Icon.FromHandle(bitmap.GetHicon());
             }
         }

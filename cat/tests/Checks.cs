@@ -4,7 +4,7 @@ using System.Drawing.Imaging;
 
 namespace ClaudeCat
 {
-    // Checks the cat's logic; with a file name it also draws every pose there.
+    // Checks the mascot's logic; with a file name it also draws every pose there.
     internal static class Checks
     {
         private static readonly DateTime Start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -38,21 +38,21 @@ namespace ClaudeCat
         {
             Sessions sessions = new Sessions();
 
-            Equal("nothing yet", Mood.Idle, sessions.Current(Start).Mood);
+            Equal("nothing yet", Mood.Idle, Current(sessions, Start).Mood);
             Send(sessions, "UserPromptSubmit");
-            Equal("prompt", Mood.Working, sessions.Current(Start).Mood);
-            Equal("folder", "app", sessions.Current(Start).Folder);
+            Equal("prompt", Mood.Working, Current(sessions, Start).Mood);
+            Equal("folder", "app", Current(sessions, Start).Folder);
             Send(sessions, "Stop");
-            Equal("stop", Mood.Done, sessions.Current(Start).Mood);
+            Equal("stop", Mood.Done, Current(sessions, Start).Mood);
             Send(sessions, "SessionEnd");
-            Equal("end keeps the party", Mood.Done, sessions.Current(Start).Mood);
-            Equal("party ends", Mood.Idle, sessions.Current(Start.AddSeconds(10)).Mood);
+            Equal("end keeps the party", Mood.Done, Current(sessions, Start).Mood);
+            Equal("party ends", Mood.Idle, Current(sessions, Start.AddSeconds(10)).Mood);
             Send(sessions, "UserPromptSubmit");
             Send(sessions, "StopFailure");
-            Equal("API error", Mood.Failed, sessions.Current(Start).Mood);
+            Equal("API error", Mood.Failed, Current(sessions, Start).Mood);
             Send(sessions, "UserPromptSubmit");
             Send(sessions, "Interrupt");
-            Equal("interrupt", Mood.Idle, sessions.Current(Start).Mood);
+            Equal("interrupt", Mood.Idle, Current(sessions, Start).Mood);
         }
 
         // Waves until the user has answered
@@ -63,40 +63,57 @@ namespace ClaudeCat
             Sessions sessions = new Sessions();
 
             Send(sessions, "PreToolUse", "AskUserQuestion");
-            Equal("question", Mood.Waiting, sessions.Current(Start.AddHours(2)).Mood);
+            Equal("question", Mood.Waiting, Current(sessions, Start.AddHours(2)).Mood);
             Send(sessions, "PostToolUse", "AskUserQuestion");
-            Equal("answered", Mood.Working, sessions.Current(Start).Mood);
+            Equal("answered", Mood.Working, Current(sessions, Start).Mood);
             Send(sessions, "PreToolUse", "Bash");
             Send(sessions, "PermissionRequest", "Bash");
-            Equal("permission", Mood.Waiting, sessions.Current(Start).Mood);
+            Equal("permission", Mood.Waiting, Current(sessions, Start).Mood);
             Send(sessions, "PostToolUse", "Read");
-            Equal("another tool ended", Mood.Waiting, sessions.Current(Start).Mood);
+            Equal("another tool ended", Mood.Waiting, Current(sessions, Start).Mood);
             Send(sessions, "PostToolUse", "Bash");
-            Equal("allowed", Mood.Working, sessions.Current(Start).Mood);
+            Equal("allowed", Mood.Working, Current(sessions, Start).Mood);
             Send(sessions, "Notification", "", "permission_prompt");
-            Equal("permission note", Mood.Waiting, sessions.Current(Start).Mood);
+            Equal("permission note", Mood.Waiting, Current(sessions, Start).Mood);
             Send(sessions, "PostToolUse", "Bash");
             Send(sessions, "Notification", "", "auth_success");
-            Equal("other note", Mood.Working, sessions.Current(Start).Mood);
+            Equal("other note", Mood.Working, Current(sessions, Start).Mood);
             Send(sessions, "Stop");
             Send(sessions, "Notification", "", "idle_prompt");
-            Equal("idle note", Mood.Done, sessions.Current(Start).Mood);
+            Equal("idle note", Mood.Done, Current(sessions, Start).Mood);
         }
 
-        // Ignores background agents unless they need the user
+        // Counts running agents without mixing them up with the main session
         // Input: none
         // Output: none
         private static void CheckAgents()
         {
             Sessions sessions = new Sessions();
 
+            Send(sessions, "UserPromptSubmit");
+            Send(sessions, "SubagentStart", "", "", "agent1");
+            Send(sessions, "PreToolUse", "Read", "", "agent2");
+            Equal("two agents", 2, Current(sessions, Start).Agents);
+            Equal("main works", Mood.Working, Current(sessions, Start).Mood);
             Send(sessions, "Stop");
             Send(sessions, "PreToolUse", "Read", "", "agent1");
-            Equal("agent works on", Mood.Done, sessions.Current(Start).Mood);
+            Equal("agent works on", Mood.Done, Current(sessions, Start).Mood);
+            Equal("stays for its agents", 2, Current(sessions, Start.AddMinutes(1)).Agents);
+            Equal("rests beside its agents", Mood.Idle, Current(sessions, Start.AddMinutes(1)).Mood);
             Send(sessions, "PermissionRequest", "Bash", "", "agent1");
-            Equal("agent needs permission", Mood.Waiting, sessions.Current(Start).Mood);
+            Equal("agent needs permission", Mood.Waiting, Current(sessions, Start).Mood);
             Send(sessions, "PostToolUse", "Bash", "", "agent1");
-            Equal("agent allowed", Mood.Working, sessions.Current(Start).Mood);
+            Equal("agent allowed, main has finished", Mood.Idle, Current(sessions, Start).Mood);
+            Send(sessions, "UserPromptSubmit");
+            Send(sessions, "PermissionRequest", "Bash", "", "agent1");
+            Send(sessions, "SubagentStop", "", "", "agent1");
+            Equal("agent gave up, main works", Mood.Working, Current(sessions, Start).Mood);
+            Equal("one agent left", 1, Current(sessions, Start).Agents);
+            sessions.Apply(Create("PostToolUse", "Bash", "", "agent1", "s", order - 1), Start);
+            Equal("late agent message", 1, Current(sessions, Start).Agents);
+            Equal("vanished agent", 0, Current(sessions, Start.AddMinutes(31)).Agents);
+            Send(sessions, "SessionEnd");
+            Equal("end stops agents", 0, Current(sessions, Start).Agents);
         }
 
         // Survives late messages and sessions that vanished
@@ -108,11 +125,11 @@ namespace ClaudeCat
 
             sessions.Apply(Create("PermissionRequest", "Bash", "", "", "s", 20), Start);
             sessions.Apply(Create("PreToolUse", "Bash", "", "", "s", 10), Start);
-            Equal("late message", Mood.Waiting, sessions.Current(Start).Mood);
-            Equal("forgotten wait", Mood.Idle, sessions.Current(Start.AddHours(13)).Mood);
+            Equal("late message", Mood.Waiting, Current(sessions, Start).Mood);
+            Equal("forgotten wait", Mood.Idle, Current(sessions, Start.AddHours(13)).Mood);
             sessions.Apply(Create("PreToolUse", "Bash", "", "", "s", 30), Start);
-            Equal("long tool", Mood.Working, sessions.Current(Start.AddMinutes(20)).Mood);
-            Equal("vanished", Mood.Idle, sessions.Current(Start.AddMinutes(31)).Mood);
+            Equal("long tool", Mood.Working, Current(sessions, Start.AddMinutes(20)).Mood);
+            Equal("vanished", Mood.Idle, Current(sessions, Start.AddMinutes(31)).Mood);
         }
 
         // Shows the session that matters most
@@ -124,10 +141,15 @@ namespace ClaudeCat
 
             sessions.Apply(Create("PreToolUse", "Bash", "", "", "a", 1), Start);
             sessions.Apply(Create("Stop", "", "", "", "b", 2), Start);
-            Equal("done beats working", Mood.Done, sessions.Current(Start).Mood);
-            Equal("then working again", Mood.Working, sessions.Current(Start.AddSeconds(10)).Mood);
+            Equal("done beats working", Mood.Done, Current(sessions, Start).Mood);
+            Equal("then working again", Mood.Working, Current(sessions, Start.AddSeconds(10)).Mood);
             sessions.Apply(Create("PermissionRequest", "Bash", "", "", "c", 3), Start);
-            Equal("waiting beats all", Mood.Waiting, sessions.Current(Start).Mood);
+            Equal("waiting beats all", Mood.Waiting, Current(sessions, Start).Mood);
+            Equal("one mascot each", 3, sessions.Visible(Start, 5).Count);
+            Equal("places do not jump", Mood.Working, sessions.Visible(Start, 5)[0].Mood);
+            Equal("finished one leaves", 2, sessions.Visible(Start.AddSeconds(10), 5).Count);
+            Equal("crowd keeps the important ones", Mood.Done, sessions.Visible(Start, 2)[0].Mood);
+            Equal("one rests when all are gone", 1, sessions.Visible(Start.AddHours(13), 5).Count);
         }
 
         // Reads hook input and carries it between the two processes
@@ -155,14 +177,14 @@ namespace ClaudeCat
         private static void CheckHabits()
         {
             Habits habits = new Habits(new Random(3));
-            bool hasLicked = false;
+            bool hasScuttled = false;
             bool hasStretched = false;
             Pose pose = Pose.Sit;
 
             for (double t = 0; t < 290; t += 0.05)
             {
                 pose = habits.Next(Mood.Idle, t);
-                hasLicked |= pose == Pose.Lick;
+                hasScuttled |= pose == Pose.Scuttle;
                 hasStretched |= pose == Pose.Stretch;
                 if (pose == Pose.Sleep)
                 {
@@ -170,7 +192,7 @@ namespace ClaudeCat
                     break;
                 }
             }
-            Equal("licks", true, hasLicked);
+            Equal("scuttles", true, hasScuttled);
             Equal("stretches", true, hasStretched);
             Equal("naps", Pose.Sleep, habits.Next(Mood.Idle, 330));
             habits.Touch(331);
@@ -178,7 +200,7 @@ namespace ClaudeCat
             Equal("types", Pose.Type, habits.Next(Mood.Working, 340));
             Equal("waves", Pose.Wave, habits.Next(Mood.Waiting, 341));
             Equal("jumps", Pose.Jump, habits.Next(Mood.Done, 342));
-            Equal("bristles", Pose.Bristle, habits.Next(Mood.Failed, 343));
+            Equal("shakes", Pose.Shake, habits.Next(Mood.Failed, 343));
             Equal("work keeps it awake", Pose.Sit, habits.Next(Mood.Idle, 344));
         }
 
@@ -189,18 +211,30 @@ namespace ClaudeCat
         {
             Pose[] poses = (Pose[])Enum.GetValues(typeof(Pose));
 
-            using (Bitmap sheet = new Bitmap(poses.Length * CatArt.Width, 2 * CatArt.Height))
+            using (Bitmap sheet = new Bitmap(poses.Length * MascotArt.Width + 200, 2 * MascotArt.Height))
             using (Graphics graphics = Graphics.FromImage(sheet))
             {
                 graphics.Clear(Color.SteelBlue);
                 for (int i = 0; i < poses.Length * 2; i++)
                 {
                     graphics.ResetTransform();
-                    graphics.TranslateTransform(i / 2 * CatArt.Width, i % 2 * CatArt.Height);
-                    CatArt.Draw(graphics, poses[i / 2], i % 2 == 0 ? 1.2 : 1.5, new PointF(-1, -0.5f), i % 2 == 0 ? "" : "Fish-Desk");
+                    graphics.TranslateTransform(i / 2 * MascotArt.Width, i % 2 * MascotArt.Height);
+                    MascotArt.Draw(graphics, poses[i / 2], i % 2 == 0 ? 1.2 : 1.45, new PointF(-1, -0.5f));
                 }
+                graphics.ResetTransform();
+                graphics.TranslateTransform(poses.Length * MascotArt.Width, 0);
+                MascotArt.DrawAgents(graphics, 5, 1.2);
+                MascotArt.DrawBubble(graphics, "Claude-Cat, 5 agents", 80, 200);
                 sheet.Save(path, ImageFormat.Png);
             }
+        }
+
+        // Gets the session that matters most
+        // Input: sessions, current time
+        // Output: its status
+        private static Status Current(Sessions sessions, DateTime now)
+        {
+            return sessions.Visible(now, 1)[0];
         }
 
         // Sends the next event of one session

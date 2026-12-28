@@ -1,0 +1,383 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+
+namespace ClaudeCat
+{
+    // Draws the Claude mascot out of blocks, as it looks in the terminal.
+    // The origin is on the ground under its middle, y grows downward, and one
+    // unit is one pixel at 100% scale.
+    internal static class MascotArt
+    {
+        public const int Width = 124;
+        public const int Height = 150;
+        private const int MostAgentsDrawn = 4;
+        private const float AgentScale = 0.42f;
+        private const float AgentWidth = 40;
+        private const float Ground = Height - 2;
+        private const float Block = 6;
+        private const float BodyWidth = 12 * Block;
+        private const float BodyHeight = 8 * Block;
+        private const float LegHeight = 2 * Block;
+        private static readonly Color Skin = Color.FromArgb(217, 119, 87);
+        private static readonly Color SkinDark = Color.FromArgb(184, 92, 62);
+        private static readonly Color Ink = Color.FromArgb(38, 30, 28);
+
+        private enum Eyes
+        {
+            Open,
+            Closed,
+            Happy,
+            Crossed,
+        }
+
+        // How the figure stands in one frame
+        private class Stance
+        {
+            public float X;
+            public float Lift;
+            public float Squash = 1;
+            public float LeftArm;
+            public float RightArm;
+            public float Step;
+            public bool HasArms = true;
+            public bool HasLegs = true;
+            public Eyes Eyes;
+            public PointF Gaze;
+        }
+
+        // Draws the mascot in a cleared area of Width x Height
+        // Input: graphics, pose, time in seconds, gaze (-1 to 1 each way)
+        // Output: none
+        public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze)
+        {
+            GraphicsState state = Begin(graphics, Width / 2f);
+            Stance stance = new Stance { Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open };
+
+            switch (pose)
+            {
+                case Pose.Sleep:
+                    stance.Eyes = Eyes.Closed;
+                    stance.HasLegs = false;
+                    stance.Squash = 0.86f + Wave(time, 4) * 0.025f;
+                    stance.LeftArm = stance.RightArm = 12;
+                    DrawFigure(graphics, stance);
+                    DrawSnore(graphics, time);
+                    break;
+                case Pose.Type:
+                    stance.Gaze = new PointF(Wave(time, 2.6) * 0.6f, 1);
+                    stance.HasArms = false;
+                    stance.Lift = Math.Abs(Wave(time, 0.64)) * 1.2f;
+                    DrawFigure(graphics, stance);
+                    DrawKeyboard(graphics, time);
+                    break;
+                case Pose.Wave:
+                    stance.LeftArm = -48 + Wave(time, 0.6) * 24;
+                    stance.Lift = Math.Abs(Wave(time, 1.2)) * 2;
+                    DrawFigure(graphics, stance);
+                    DrawAlert(graphics, time);
+                    break;
+                case Pose.Jump:
+                    stance.Eyes = Eyes.Happy;
+                    stance.Lift = Math.Abs(Wave(time, 1.1)) * 30;
+                    stance.LeftArm = stance.RightArm = -45;
+                    DrawShadow(graphics, stance.Lift);
+                    DrawSparkles(graphics, time);
+                    DrawFigure(graphics, stance);
+                    break;
+                case Pose.Shake:
+                    stance.Eyes = Eyes.Crossed;
+                    stance.X = Wave(time, 0.12) * 1.8f;
+                    stance.LeftArm = stance.RightArm = 35;
+                    DrawFigure(graphics, stance);
+                    break;
+                case Pose.Scuttle:
+                    stance.X = Wave(time, 3) * 11;
+                    stance.Step = Wave(time, 0.3);
+                    stance.Gaze = new PointF(Math.Sign(Wave(time + 0.75, 3)), 0);
+                    stance.LeftArm = Wave(time, 0.3) * 14;
+                    stance.RightArm = -stance.LeftArm;
+                    DrawFigure(graphics, stance);
+                    break;
+                case Pose.Stretch:
+                    stance.Eyes = Eyes.Closed;
+                    stance.Squash = 1.1f + Wave(time, 3) * 0.07f;
+                    stance.LeftArm = stance.RightArm = -62;
+                    DrawFigure(graphics, stance);
+                    break;
+                default:
+                    stance.Squash = 1 + Wave(time, 3.5) * 0.015f;
+                    DrawFigure(graphics, stance);
+                    break;
+            }
+            graphics.Restore(state);
+        }
+
+        // Tells how much room the small agents take
+        // Input: number of agents
+        // Output: width
+        public static int AgentsWidth(int count)
+        {
+            return (int)(Math.Min(count, MostAgentsDrawn) * AgentWidth);
+        }
+
+        // Draws small copies for the agents, hopping in turn; the last one
+        // carries a number when there are more than fit
+        // Input: graphics, number of agents, time
+        // Output: none
+        public static void DrawAgents(Graphics graphics, int count, double time)
+        {
+            GraphicsState state;
+            int drawn = Math.Min(count, MostAgentsDrawn);
+            float hop;
+
+            for (int i = 0; i < drawn; i++)
+            {
+                hop = Math.Max(0, Wave(time + i * 0.35, 1.4)) * 12;
+                state = Begin(graphics, (i + 0.5f) * AgentWidth);
+                graphics.ScaleTransform(AgentScale, AgentScale);
+                DrawFigure(graphics, new Stance { Lift = hop, LeftArm = -hop * 2.5f, RightArm = -hop * 2.5f, Eyes = (time + i) % 3.7 < 0.14 ? Eyes.Closed : Eyes.Open });
+                graphics.Restore(state);
+            }
+            if (count > drawn)
+            {
+                DrawLabel(graphics, "+" + (count - drawn), new RectangleF(drawn * AgentWidth - 32, Ground - 58, 28, 18));
+            }
+        }
+
+        // Draws a speech bubble at the top of the area
+        // Input: graphics, text, wanted middle, width of the whole area
+        // Output: none
+        public static void DrawBubble(Graphics graphics, string text, float middle, float areaWidth)
+        {
+            float width;
+
+            using (Font font = CreateFont())
+            {
+                width = Math.Min(areaWidth - 4, graphics.MeasureString(text, font).Width + 14);
+            }
+            DrawLabel(graphics, text, new RectangleF(Math.Max(2, Math.Min(middle - width / 2, areaWidth - 2 - width)), 34, width, 22));
+        }
+
+        // Prepares smooth drawing from a point on the ground
+        // Input: graphics, x of the new origin
+        // Output: state to restore
+        private static GraphicsState Begin(Graphics graphics, float x)
+        {
+            GraphicsState state = graphics.Save();
+
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+            graphics.TranslateTransform(x, Ground);
+            return state;
+        }
+
+        // Draws body, eyes, arms and legs
+        // Input: graphics, stance
+        // Output: none
+        private static void DrawFigure(Graphics graphics, Stance stance)
+        {
+            GraphicsState state = graphics.Save();
+            float legs = stance.HasLegs ? LegHeight : 0;
+            float height = BodyHeight * stance.Squash;
+            float top = -legs - height;
+
+            graphics.TranslateTransform(stance.X, -stance.Lift);
+            using (Brush skin = new SolidBrush(Skin))
+            {
+                if (stance.HasLegs)
+                {
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float x = new[] { -5, -3, 2, 4 }[i] * Block;
+                        float raised = Math.Max(0, i % 2 == 0 ? stance.Step : -stance.Step) * 5;
+
+                        graphics.FillRectangle(skin, x, -LegHeight - 1, Block, LegHeight + 1 - raised);
+                    }
+                }
+                if (stance.HasArms)
+                {
+                    DrawArm(graphics, skin, -1, top + height * 0.62f, stance.LeftArm);
+                    DrawArm(graphics, skin, 1, top + height * 0.62f, stance.RightArm);
+                }
+                graphics.FillRectangle(skin, -BodyWidth / 2, top, BodyWidth, height);
+            }
+            DrawEye(graphics, -3.5f * Block, top + height * 0.375f, stance);
+            DrawEye(graphics, 3.5f * Block, top + height * 0.375f, stance);
+            graphics.Restore(state);
+        }
+
+        // Draws one arm
+        // Input: graphics, colour, side (-1 left, 1 right), height of the shoulder, angle (negative is up)
+        // Output: none
+        private static void DrawArm(Graphics graphics, Brush skin, int side, float y, float angle)
+        {
+            GraphicsState state = graphics.Save();
+
+            graphics.TranslateTransform(side * (BodyWidth / 2 - 5), y);
+            graphics.ScaleTransform(side, 1);
+            graphics.RotateTransform(angle);
+            // A raised arm is longer, or the body would hide most of it.
+            graphics.FillRectangle(skin, -4, -Block, 2 * Block + 9 + Math.Max(0, -angle) * 0.22f, 2 * Block);
+            graphics.Restore(state);
+        }
+
+        // Draws one eye
+        // Input: graphics, middle of the eye, stance
+        // Output: none
+        private static void DrawEye(Graphics graphics, float x, float y, Stance stance)
+        {
+            using (Brush ink = new SolidBrush(Ink))
+            using (Pen line = new Pen(Ink, 3.2f))
+            {
+                switch (stance.Eyes)
+                {
+                    case Eyes.Closed:
+                        graphics.FillRectangle(ink, x - 5, y + 1, 10, 3);
+                        break;
+                    case Eyes.Happy:
+                        graphics.DrawLines(line, new[] { new PointF(x - 6, y + 4), new PointF(x, y - 4), new PointF(x + 6, y + 4) });
+                        break;
+                    case Eyes.Crossed:
+                        graphics.DrawLine(line, x - 5, y - 5, x + 5, y + 5);
+                        graphics.DrawLine(line, x - 5, y + 5, x + 5, y - 5);
+                        break;
+                    default:
+                        graphics.FillRectangle(ink, x - Block / 2 + stance.Gaze.X * 3, y - Block + stance.Gaze.Y * 3, Block, 2 * Block);
+                        break;
+                }
+            }
+        }
+
+        // Draws a keyboard with two busy hands
+        // Input: graphics, time
+        // Output: none
+        private static void DrawKeyboard(Graphics graphics, double time)
+        {
+            float press = Wave(time, 0.32) * 6;
+
+            using (Brush board = new SolidBrush(Color.FromArgb(232, 230, 224)))
+            using (Brush keys = new SolidBrush(Color.FromArgb(150, 146, 138)))
+            using (Brush hand = new SolidBrush(SkinDark))
+            using (Pen edge = new Pen(Ink, 1.5f))
+            {
+                graphics.FillRectangle(board, -38, -13, 76, 13);
+                for (int i = 0; i < 20; i++)
+                {
+                    graphics.FillRectangle(keys, -34 + i % 10 * 7, i < 10 ? -10 : -5.5f, 5, 3);
+                }
+                graphics.DrawRectangle(edge, -38, -13, 76, 13);
+                graphics.FillRectangle(hand, -28, -22 - Math.Max(0, press), 13, 12);
+                graphics.FillRectangle(hand, 15, -22 - Math.Max(0, -press), 13, 12);
+            }
+        }
+
+        // Draws a pulsing exclamation mark
+        // Input: graphics, time
+        // Output: none
+        private static void DrawAlert(Graphics graphics, double time)
+        {
+            float pulse = 1 + Math.Abs(Wave(time, 1.4)) * 0.18f;
+            GraphicsState state = graphics.Save();
+
+            graphics.TranslateTransform(40, -74);
+            graphics.ScaleTransform(pulse, pulse);
+            using (Brush fill = new SolidBrush(Color.FromArgb(214, 40, 57)))
+            using (Pen edge = new Pen(Color.White, 2.5f))
+            {
+                graphics.FillEllipse(fill, -12, -12, 24, 24);
+                graphics.DrawEllipse(edge, -12, -12, 24, 24);
+                graphics.FillRectangle(Brushes.White, -1.8f, -7, 3.6f, 8);
+                graphics.FillRectangle(Brushes.White, -1.8f, 3, 3.6f, 3.6f);
+            }
+            graphics.Restore(state);
+        }
+
+        // Draws the shadow under a jump
+        // Input: graphics, height of the jump
+        // Output: none
+        private static void DrawShadow(Graphics graphics, float lift)
+        {
+            using (Brush shadow = new SolidBrush(Color.FromArgb(60, 0, 0, 0)))
+            {
+                graphics.FillEllipse(shadow, -32 + lift * 0.4f, -4, 64 - lift * 0.8f, 5);
+            }
+        }
+
+        // Draws small stars around the happy mascot
+        // Input: graphics, time
+        // Output: none
+        private static void DrawSparkles(Graphics graphics, double time)
+        {
+            PointF[] places = { new PointF(-54, -70), new PointF(52, -88), new PointF(-40, -112), new PointF(55, -20), new PointF(-55, -16) };
+            float size;
+
+            using (Brush gold = new SolidBrush(Color.FromArgb(255, 200, 70)))
+            {
+                for (int i = 0; i < places.Length; i++)
+                {
+                    size = 3 + 4 * Math.Abs(Wave(time + i * 0.23, 1.3));
+                    graphics.FillRectangle(gold, places[i].X - size, places[i].Y - 1.5f, size * 2, 3);
+                    graphics.FillRectangle(gold, places[i].X - 1.5f, places[i].Y - size, 3, size * 2);
+                }
+            }
+        }
+
+        // Draws letters that rise from the sleeping mascot
+        // Input: graphics, time
+        // Output: none
+        private static void DrawSnore(Graphics graphics, double time)
+        {
+            float phase;
+
+            for (int i = 0; i < 3; i++)
+            {
+                phase = (float)((time / 3 + i / 3.0) % 1);
+                using (Font font = CreateFont())
+                using (GraphicsPath letter = new GraphicsPath())
+                using (Pen edge = new Pen(Color.FromArgb((int)(200 * (1 - phase)), 60, 50, 60), 3) { LineJoin = LineJoin.Round })
+                using (Brush fill = new SolidBrush(Color.FromArgb((int)(255 * (1 - phase)), Color.White)))
+                {
+                    letter.AddString("z", font.FontFamily, (int)FontStyle.Bold, 12 + phase * 9, new PointF(18 + phase * 20, -62 - phase * 40), StringFormat.GenericDefault);
+                    graphics.DrawPath(edge, letter);
+                    graphics.FillPath(fill, letter);
+                }
+            }
+        }
+
+        // Draws dark text in a white box
+        // Input: graphics, text, box
+        // Output: none
+        private static void DrawLabel(Graphics graphics, string text, RectangleF box)
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+            using (Font font = CreateFont())
+            using (StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+            using (Brush ink = new SolidBrush(Ink))
+            using (Pen line = new Pen(Ink, 1.5f))
+            {
+                graphics.FillRectangle(Brushes.White, box);
+                graphics.DrawRectangle(line, box.X, box.Y, box.Width, box.Height);
+                graphics.DrawString(text, font, ink, box, format);
+            }
+        }
+
+        // Creates the font of all labels
+        // Input: none
+        // Output: font that the caller disposes
+        private static Font CreateFont()
+        {
+            return new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel);
+        }
+
+        // Swings between -1 and 1
+        // Input: time, seconds per swing
+        // Output: position
+        private static float Wave(double time, double period)
+        {
+            return (float)Math.Sin(time * 2 * Math.PI / period);
+        }
+    }
+}
