@@ -3,6 +3,8 @@
 The Claude mascot sits on the Windows taskbar and shows what Claude Code is
 doing on this PC.
 
+![Three sessions greet each other, one asks a question, two finish together and chat over a coffee](docs/images/demo.gif)
+
 | Claude | Mascot |
 | --- | --- |
 | works | types a command, reads with a magnifying glass, writes on paper, or thinks with three dots |
@@ -13,6 +15,12 @@ doing on this PC.
 | has finished | jumps for joy for 6 seconds; two neighbours that finish together clap hands |
 | hits an API error | shakes with crossed eyes for 20 seconds |
 | does nothing | rests as the hour suggests: coffee in the morning, the beach or fishing by day, music in the evening, sleep from 22:00 to 5:00 |
+
+![What the mascot does while Claude works, asks, finishes or fails](docs/images/work.png)
+
+![Free time: coffee, beach, music, sleep, fishing, a chat between sessions and the visiting cat](docs/images/free-time.png)
+
+![The sky: rain, snow, sunset, a summer night, Tet and Christmas](docs/images/sky.png)
 
 - Every busy session has its own mascot, 5 at most. The hat tells the project, and
   a project keeps its hat: crown, top hat, Santa hat, chef hat, woolly hat, each in
