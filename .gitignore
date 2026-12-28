@@ -1,0 +1,4 @@
+vendor-src/
+host/bin/
+host/lib/
+.superpowers/
