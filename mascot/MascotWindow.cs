@@ -246,7 +246,7 @@ namespace ClaudeMascot
             news = sessions.Apply(hook, DateTime.UtcNow);
             if (news != null && Visible && !IsFocusOn)
             {
-                Chime.Play(Settings.Sound.Value, Settings.Loudness, news == Mood.Done);
+                Chime.Play(Settings.Sound.Value, Settings.Loudness, news == Mood.Done ? Settings.Cheer.Value : "");
             }
             SaveSessions();
         }
@@ -301,7 +301,11 @@ namespace ClaudeMascot
             Save(SettingsFile, Settings.ToText());
             if (setting == Settings.Sound || setting == Settings.Volume)
             {
-                Chime.Play(Settings.Sound.Value, Settings.Loudness, false);
+                Chime.Play(Settings.Sound.Value, Settings.Loudness, "");
+            }
+            if (setting == Settings.Cheer)
+            {
+                Chime.Play(Settings.Sound.Value, Settings.Loudness, Settings.Cheer.Value);
             }
             if (setting == Settings.Rest)
             {

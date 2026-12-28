@@ -34,30 +34,34 @@ namespace ClaudeMascot
             { "Harp", new Tune { Notes = new[] { 261.6, 329.6, 392.0, 523.3 }, Step = 0.09, Decay = 0.35, Overtone = 2, OvertoneLevel = 0.4 } },
             { "Lullaby", new Tune { Notes = new[] { 392.0, 329.6, 261.6 }, Step = 0.28, Decay = 0.4, Attack = 0.04, Overtone = 3, OvertoneLevel = 0.06 } },
         };
-        // Fanfare for finished work, on the chosen instrument: three quick notes, two
-        // higher ones and a chord
-        private static readonly double[] PartyNotes = { 392.0, 392.0, 392.0, 523.3, 659.3, 523.3, 659.3, 784.0 };
-        private static readonly double[] PartyTimes = { 0, 0.11, 0.22, 0.33, 0.55, 0.72, 0.72, 0.72 };
+        // Tunes for finished work, played on the chosen instrument: a frequency and its
+        // time for each note; notes at the same time are a chord
+        private static readonly Dictionary<string, double[,]> Cheers = new Dictionary<string, double[,]>
+        {
+            { "Fanfare", new[,] { { 392.0, 0 }, { 392.0, 0.11 }, { 392.0, 0.22 }, { 523.3, 0.33 }, { 659.3, 0.55 }, { 523.3, 0.72 }, { 659.3, 0.72 }, { 784.0, 0.72 } } },
+            { "Sparkle", new[,] { { 523.3, 0 }, { 659.3, 0.07 }, { 784.0, 0.14 }, { 1046.5, 0.21 }, { 1318.5, 0.28 }, { 784.0, 0.45 }, { 1046.5, 0.45 } } },
+            { "Gentle", new[,] { { 523.3, 0 }, { 392.0, 0.14 }, { 329.6, 0.28 }, { 261.6, 0.42 }, { 392.0, 0.42 } } },
+        };
         private static SoundPlayer player;
 
         // Plays a sound, or nothing for "Off"
-        // Input: name, loudness (0 to 1), whether Claude is done
+        // Input: name, loudness (0 to 1), tune of finished work or empty
         // Output: none
-        public static void Play(string name, double loudness, bool isDone)
+        public static void Play(string name, double loudness, string cheer)
         {
-            if (Tunes.ContainsKey(name))
+            if (Tunes.ContainsKey(name) && (cheer == "" || Cheers.ContainsKey(cheer)))
             {
-                player = new SoundPlayer(new MemoryStream(CreateWave(name, loudness, isDone)));
+                player = new SoundPlayer(new MemoryStream(CreateWave(name, loudness, cheer)));
                 player.Play();
             }
         }
 
         // Creates a sound as a 16-bit mono WAV file
-        // Input: name, loudness (0 to 1), whether Claude is done
+        // Input: name, loudness (0 to 1), tune of finished work or empty
         // Output: file content
-        public static byte[] CreateWave(string name, double loudness, bool isDone)
+        public static byte[] CreateWave(string name, double loudness, string cheer)
         {
-            double[] samples = CreateSamples(Tunes[name], isDone);
+            double[] samples = CreateSamples(Tunes[name], cheer);
             double scale = loudness * short.MaxValue / samples.Max(sample => Math.Abs(sample));
             int size = samples.Length * 2;
 
@@ -86,21 +90,25 @@ namespace ClaudeMascot
         }
 
         // Lets all notes of a tune ring into each other
-        // Input: tune, whether to play the fanfare on its instrument
+        // Input: tune, tune of finished work to play instead or empty
         // Output: samples of any strength
-        private static double[] CreateSamples(Tune tune, bool isParty)
+        private static double[] CreateSamples(Tune tune, string cheer)
         {
-            double[] notes = isParty ? PartyNotes : tune.Notes;
-            double[] times = isParty ? PartyTimes : tune.Notes.Select((note, i) => i * tune.Step).ToArray();
-            double seconds = times.Last() + tune.Decay * 4;
+            double[,] notes = cheer == "" ? null : Cheers[cheer];
+            int count = notes == null ? tune.Notes.Length : notes.GetLength(0);
+            double last = notes == null ? (count - 1) * tune.Step : notes[count - 1, 1];
+            double seconds = last + tune.Decay * 4;
             double[] samples = new double[(int)(seconds * Rate)];
 
-            for (int n = 0; n < notes.Length; n++)
+            for (int n = 0; n < count; n++)
             {
-                for (int i = (int)(times[n] * Rate); i < samples.Length; i++)
+                double note = notes == null ? tune.Notes[n] : notes[n, 0];
+                double start = notes == null ? n * tune.Step : notes[n, 1];
+
+                for (int i = (int)(start * Rate); i < samples.Length; i++)
                 {
-                    double time = (double)i / Rate - times[n];
-                    double angle = 2 * Math.PI * notes[n] * time;
+                    double time = (double)i / Rate - start;
+                    double angle = 2 * Math.PI * note * time;
                     double strength = Math.Max(0, Math.Min(1, time / tune.Attack)) * Math.Exp(-time / tune.Decay);
 
                     // High tones die away first, as in a real instrument.

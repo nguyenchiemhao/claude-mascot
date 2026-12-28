@@ -66,6 +66,8 @@ doing on this PC.
     that, until midnight). The mascot still waves.
   - Size: 75% to 200%.
   - Sound: Harp, Bell, Marimba, Lullaby or Off, and its volume. A choice plays it.
+  - Cheering sound, for finished work: Fanfare, Sparkle, Gentle or Off. It uses the
+    instrument and volume above, so Sound: Off turns it off, too.
   - Free time: by the hour, or always the same rest.
   - Break reminder: after 90 minutes, or off.
   - "Back to the corner", "Start with Windows", "Restart" and "Exit".

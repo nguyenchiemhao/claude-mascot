@@ -28,6 +28,7 @@ namespace ClaudeMascot
         private static readonly Pose[] RestPoses = { Pose.Sit, Pose.Coffee, Pose.Beach, Pose.Music, Pose.Fish, Pose.Sleep };
         public readonly Setting Size = new Setting("Size", "100%", "75%", "100%", "125%", "150%", "200%");
         public readonly Setting Sound = new Setting("Sound", "Harp", "Harp", "Bell", "Marimba", "Lullaby", "Off");
+        public readonly Setting Cheer = new Setting("Cheering sound", "Fanfare", "Fanfare", "Sparkle", "Gentle", "Off");
         public readonly Setting Volume = new Setting("Volume", "Normal", "Quiet", "Normal", "Loud");
         public readonly Setting Rest = new Setting("Free time", "By the hour", "By the hour", "Coffee", "Beach", "Music", "Fishing", "Sleep");
 
@@ -39,7 +40,7 @@ namespace ClaudeMascot
         // Lists the settings in the order of the menu
         public Setting[] All
         {
-            get { return new[] { Size, Sound, Volume, Rest, Weather, Break }; }
+            get { return new[] { Size, Sound, Cheer, Volume, Rest, Weather, Break }; }
         }
 
         // Gets the size, 1 for 100%

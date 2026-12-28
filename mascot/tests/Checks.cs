@@ -371,9 +371,11 @@ namespace ClaudeMascot
             Equal("rings after the agent", Mood.Done, sessions.Apply(Create("Stop", "", "", "", "s", 12), Start));
             foreach (string name in new[] { "Harp", "Bell", "Marimba", "Lullaby" })
             {
-                Equal(name + " celebrates longer than it calls", true, Chime.CreateWave(name, 0.2, true).Length > Chime.CreateWave(name, 0.2, false).Length);
-                Equal(name + " sounds different when done", false, Chime.CreateWave(name, 0.2, false).SequenceEqual(Chime.CreateWave(name, 0.2, true)));
+                Equal(name + " has a tune for each choice", 4, new[] { "", "Fanfare", "Sparkle", "Gentle" }.Select(cheer => Convert.ToBase64String(Chime.CreateWave(name, 0.2, cheer))).Distinct().Count());
             }
+            Equal("cheering can be chosen", "Fanfare Sparkle Gentle Off", string.Join(" ", new Settings().Cheer.Options));
+            Equal("cheering starts with the fanfare", "Fanfare", Settings.FromText("Sound=Bell").Cheer.Value);
+            Equal("cheering is saved", "Off", Settings.FromText("Cheering sound=Off").Cheer.Value);
         }
 
         // Celebrates the end of long work only
@@ -891,9 +893,9 @@ namespace ClaudeMascot
         // Output: none
         private static void CheckSounds()
         {
-            foreach (string sound in new Settings().Sound.Options.Where(option => option != "Off").SelectMany(option => new[] { option, option + " done" }))
+            foreach (string sound in new Settings().Sound.Options.Where(option => option != "Off").SelectMany(option => new[] { option + " ", option + " Fanfare", option + " Sparkle", option + " Gentle" }))
             {
-                byte[] wave = Chime.CreateWave(sound.Split(' ')[0], 0.2, sound.EndsWith(" done"));
+                byte[] wave = Chime.CreateWave(sound.Split(' ')[0], 0.2, sound.Split(' ')[1]);
                 List<int> samples = Enumerable.Range(0, (wave.Length - 44) / 2).Select(i => (int)BitConverter.ToInt16(wave, 44 + i * 2)).ToList();
 
                 Equal(sound + " size", wave.Length - 8, BitConverter.ToInt32(wave, 4));
