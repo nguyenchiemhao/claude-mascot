@@ -36,7 +36,8 @@ doing on this PC.
 - In VS Code the session opens only if the folder name in the window title, or a
   single open window, tells which window is right. Otherwise only a window is shown.
   The first time, VS Code may ask whether the extension may open the link.
-- A soft sound plays when Claude starts to wait for you, but not while the
+- A soft sound plays when Claude starts to wait for you, and the same notes backwards
+  when it is done and no agent is still at work. There is no sound while the
   mascots are hidden.
 - The tray menu shows the turns of the day and how long Claude worked and waited
   for you. Sessions that run side by side are added up.

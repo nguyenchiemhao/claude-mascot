@@ -201,12 +201,14 @@ namespace ClaudeMascot
 
         // Updates a session with one event
         // Input: event, current time
-        // Output: true when the session starts to wait for the user
-        public bool Apply(HookEvent hook, DateTime now)
+        // Output: Waiting when the session starts to wait for the user, Done when all
+        // its work is done, otherwise null
+        public Mood? Apply(HookEvent hook, DateTime now)
         {
             Session session;
             Mood? mood;
             bool startsWaiting;
+            bool isAllDone;
 
             CountTime(now);
             if (!all.TryGetValue(hook.Session, out session))
@@ -224,12 +226,12 @@ namespace ClaudeMascot
             // Hooks run side by side, so an older event can arrive last.
             if (hook.Order < session.Order)
             {
-                return false;
+                return null;
             }
             mood = MoodAfter(hook, session);
             if (mood == null)
             {
-                return false;
+                return null;
             }
             startsWaiting = mood == Mood.Waiting && session.Mood != Mood.Waiting;
             if (startsWaiting)
@@ -239,12 +241,14 @@ namespace ClaudeMascot
                 session.WaitingTool = hook.Tool;
                 session.WaitingAgent = hook.Agent;
             }
+            // Background agents may go on after the turn; Claude reports back after them.
+            isAllDone = mood == Mood.Done && session.Mood != Mood.Done && !session.Agents.Values.Any(agent => agent.IsRunning && IsPresent(agent, now));
             FollowClock(session, mood.Value, now);
             session.Order = hook.Order;
             session.HasEnded = hook.Name == "SessionEnd";
             session.Mood = mood.Value;
             session.Since = now;
-            return startsWaiting;
+            return startsWaiting ? Mood.Waiting : isAllDone ? Mood.Done : (Mood?)null;
         }
 
         // Lists the sessions to show, oldest first so that nobody changes places

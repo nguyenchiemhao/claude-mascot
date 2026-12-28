@@ -6,7 +6,7 @@ using System.Media;
 
 namespace ClaudeMascot
 {
-    // Soft sounds for the moment when Claude needs the user.
+    // Soft sounds for the moments when Claude needs the user or is done.
     internal static class Chime
     {
         // How one sound is built from struck notes
@@ -37,23 +37,23 @@ namespace ClaudeMascot
         private static SoundPlayer player;
 
         // Plays a sound, or nothing for "Off"
-        // Input: name, loudness (0 to 1)
+        // Input: name, loudness (0 to 1), whether Claude is done
         // Output: none
-        public static void Play(string name, double loudness)
+        public static void Play(string name, double loudness, bool isDone)
         {
             if (Tunes.ContainsKey(name))
             {
-                player = new SoundPlayer(new MemoryStream(CreateWave(name, loudness)));
+                player = new SoundPlayer(new MemoryStream(CreateWave(name, loudness, isDone)));
                 player.Play();
             }
         }
 
         // Creates a sound as a 16-bit mono WAV file
-        // Input: name, loudness (0 to 1)
+        // Input: name, loudness (0 to 1), whether Claude is done
         // Output: file content
-        public static byte[] CreateWave(string name, double loudness)
+        public static byte[] CreateWave(string name, double loudness, bool isDone)
         {
-            double[] samples = CreateSamples(Tunes[name]);
+            double[] samples = CreateSamples(Tunes[name], isDone);
             double scale = loudness * short.MaxValue / samples.Max(sample => Math.Abs(sample));
             int size = samples.Length * 2;
 
@@ -82,10 +82,11 @@ namespace ClaudeMascot
         }
 
         // Lets all notes of a tune ring into each other
-        // Input: tune
+        // Input: tune, whether to play it backwards
         // Output: samples of any strength
-        private static double[] CreateSamples(Tune tune)
+        private static double[] CreateSamples(Tune tune, bool isBackwards)
         {
+            double[] notes = isBackwards ? tune.Notes.Reverse().ToArray() : tune.Notes;
             double seconds = (tune.Notes.Length - 1) * tune.Step + tune.Decay * 4;
             double[] samples = new double[(int)(seconds * Rate)];
 
@@ -94,7 +95,7 @@ namespace ClaudeMascot
                 for (int i = (int)(n * tune.Step * Rate); i < samples.Length; i++)
                 {
                     double time = (double)i / Rate - n * tune.Step;
-                    double angle = 2 * Math.PI * tune.Notes[n] * time;
+                    double angle = 2 * Math.PI * notes[n] * time;
                     double strength = Math.Max(0, Math.Min(1, time / tune.Attack)) * Math.Exp(-time / tune.Decay);
 
                     // High tones die away first, as in a real instrument.

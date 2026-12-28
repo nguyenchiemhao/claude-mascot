@@ -49,6 +49,7 @@ namespace ClaudeMascot
             CheckGear();
             CheckBreaks();
             CheckParty();
+            CheckDoneSound();
             CheckSun();
             if (args.Length > 0)
             {
@@ -347,6 +348,31 @@ namespace ClaudeMascot
             Equal("open eyes in spring", Gear.None, Sky.At(noon, Sky.BySeason, null).Gear);
             Equal("nothing without news", Gear.None, Sky.At(noon, "Hanoi", null).Gear);
             Equal("an old report is not used", Gear.None, Sky.At(noon, Sky.BySeason, coldRain).Gear);
+        }
+
+        // Rings when all the work of a session is done
+        // Input: none
+        // Output: none
+        private static void CheckDoneSound()
+        {
+            Sessions sessions = new Sessions();
+
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
+            Equal("rings when done", Mood.Done, sessions.Apply(Create("Stop", "", "", "", "s", 2), Start));
+            Equal("rings once when done", null, sessions.Apply(Create("Stop", "", "", "", "s", 3), Start));
+            Equal("no ring for the end", null, sessions.Apply(Create("SessionEnd", "", "", "", "s", 4), Start));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 5), Start);
+            Equal("no ring for a failure", null, sessions.Apply(Create("StopFailure", "", "", "", "s", 6), Start));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 7), Start);
+            sessions.Apply(Create("PreToolUse", "Read", "", "a", "s", 8), Start);
+            Equal("no ring while an agent works", null, sessions.Apply(Create("Stop", "", "", "", "s", 9), Start));
+            sessions.Apply(Create("PostToolUse", "SubagentHandback", "", "a", "s", 10), Start);
+            sessions.Apply(Create("PreToolUse", "Read", "", "", "s", 11), Start);
+            Equal("rings after the agent", Mood.Done, sessions.Apply(Create("Stop", "", "", "", "s", 12), Start));
+            foreach (string name in new[] { "Harp", "Bell", "Marimba", "Lullaby" })
+            {
+                Equal(name + " sounds different when done", false, Chime.CreateWave(name, 0.2, false).SequenceEqual(Chime.CreateWave(name, 0.2, true)));
+            }
         }
 
         // Celebrates the end of long work only
@@ -725,14 +751,14 @@ namespace ClaudeMascot
             Sessions sessions = new Sessions();
             Habits habits = new Habits(new Random(3));
 
-            Equal("no ring for work", false, sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start));
-            Equal("rings for a question", true, sessions.Apply(Create("PermissionRequest", "Bash", "", "", "s", 2), Start));
-            Equal("rings once", false, sessions.Apply(Create("Notification", "", "permission_prompt", "", "s", 3), Start.AddSeconds(100)));
+            Equal("no ring for work", null, sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start));
+            Equal("rings for a question", Mood.Waiting, sessions.Apply(Create("PermissionRequest", "Bash", "", "", "s", 2), Start));
+            Equal("rings once", null, sessions.Apply(Create("Notification", "", "permission_prompt", "", "s", 3), Start.AddSeconds(100)));
             Equal("waves at first", Pose.Wave, habits.Next(Current(sessions, Start.AddSeconds(119)), 1, 14));
             Equal("begs after two minutes", Pose.Beg, habits.Next(Current(sessions, Start.AddSeconds(121)), 2, 14));
             sessions.Apply(Create("PostToolUse", "Bash", "", "", "s", 4), Start.AddSeconds(130));
             Equal("works after the answer", Pose.Type, habits.Next(Current(sessions, Start.AddSeconds(130)), 3, 14));
-            Equal("rings again", true, sessions.Apply(Create("PermissionRequest", "Bash", "", "", "s", 5), Start.AddSeconds(140)));
+            Equal("rings again", Mood.Waiting, sessions.Apply(Create("PermissionRequest", "Bash", "", "", "s", 5), Start.AddSeconds(140)));
             Equal("a new wait starts calm", Pose.Wave, habits.Next(Current(sessions, Start.AddSeconds(150)), 4, 14));
         }
 
@@ -864,17 +890,17 @@ namespace ClaudeMascot
         // Output: none
         private static void CheckSounds()
         {
-            foreach (string name in new Settings().Sound.Options.Where(option => option != "Off"))
+            foreach (string sound in new Settings().Sound.Options.Where(option => option != "Off").SelectMany(option => new[] { option, option + " done" }))
             {
-                byte[] wave = Chime.CreateWave(name, 0.2);
+                byte[] wave = Chime.CreateWave(sound.Split(' ')[0], 0.2, sound.EndsWith(" done"));
                 List<int> samples = Enumerable.Range(0, (wave.Length - 44) / 2).Select(i => (int)BitConverter.ToInt16(wave, 44 + i * 2)).ToList();
 
-                Equal(name + " size", wave.Length - 8, BitConverter.ToInt32(wave, 4));
-                Equal(name + " can be heard", true, samples.Max() > 0.19 * short.MaxValue);
-                Equal(name + " is not louder than asked", true, samples.Max(sample => Math.Abs(sample)) <= 0.2 * short.MaxValue + 1);
-                Equal(name + " starts softly", true, Math.Abs(samples[0]) < 50);
-                Equal(name + " fades out", true, samples.Skip(samples.Count - 20).All(sample => Math.Abs(sample) < 50));
-                Equal(name + " is short", true, samples.Count < 2.5 * 44100);
+                Equal(sound + " size", wave.Length - 8, BitConverter.ToInt32(wave, 4));
+                Equal(sound + " can be heard", true, samples.Max(sample => Math.Abs(sample)) > 0.19 * short.MaxValue);
+                Equal(sound + " is not louder than asked", true, samples.Max(sample => Math.Abs(sample)) <= 0.2 * short.MaxValue + 1);
+                Equal(sound + " starts softly", true, Math.Abs(samples[0]) < 50);
+                Equal(sound + " fades out", true, samples.Skip(samples.Count - 20).All(sample => Math.Abs(sample) < 50));
+                Equal(sound + " is short", true, samples.Count < 2.5 * 44100);
             }
         }
 

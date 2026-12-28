@@ -233,6 +233,7 @@ namespace ClaudeMascot
         private void Receive(Native.CopyData data)
         {
             HookEvent hook = null;
+            Mood? news;
 
             if (data.Data != IntPtr.Zero && data.Size > 0)
             {
@@ -242,9 +243,10 @@ namespace ClaudeMascot
             {
                 return;
             }
-            if (sessions.Apply(hook, DateTime.UtcNow) && Visible && !IsFocusOn)
+            news = sessions.Apply(hook, DateTime.UtcNow);
+            if (news != null && Visible && !IsFocusOn)
             {
-                Chime.Play(Settings.Sound.Value, Settings.Loudness);
+                Chime.Play(Settings.Sound.Value, Settings.Loudness, news == Mood.Done);
             }
             SaveSessions();
         }
@@ -299,7 +301,7 @@ namespace ClaudeMascot
             Save(SettingsFile, Settings.ToText());
             if (setting == Settings.Sound || setting == Settings.Volume)
             {
-                Chime.Play(Settings.Sound.Value, Settings.Loudness);
+                Chime.Play(Settings.Sound.Value, Settings.Loudness, false);
             }
             if (setting == Settings.Rest)
             {
