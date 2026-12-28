@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Linq;
 
-namespace ClaudeCat
+namespace ClaudeMascot
 {
     // Checks the mascot's logic; with a file name it also draws every pose there.
     internal static class Checks

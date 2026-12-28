@@ -1,6 +1,6 @@
 using System;
 
-namespace ClaudeCat
+namespace ClaudeMascot
 {
     internal enum Pose
     {

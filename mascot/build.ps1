@@ -1,4 +1,4 @@
-# Compiles the mascot into cat/bin, then compiles and runs its checks.
+# Compiles the mascot into mascot/bin, then compiles and runs its checks.
 # Input: optional path of a PNG file that shows every pose
 
 param([string]$Sheet)
@@ -17,7 +17,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($Sheet) { & "$bin\Checks.exe" $Sheet } else { & "$bin\Checks.exe" }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-& $csc $options /target:winexe "/out:$bin\ClaudeCat.exe" "/win32manifest:$shared\app.manifest" `
+& $csc $options /target:winexe "/out:$bin\ClaudeMascot.exe" "/win32manifest:$shared\app.manifest" `
     "$PSScriptRoot\*.cs" "$shared\Native.cs" "$shared\PauseWatcher.cs" "$shared\Log.cs" "$shared\AutoStart.cs"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Write-Output "Built $bin\ClaudeCat.exe"
+Write-Output "Built $bin\ClaudeMascot.exe"

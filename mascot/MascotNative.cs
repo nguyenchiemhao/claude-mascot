@@ -3,10 +3,10 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using FishDesk;
 
-namespace ClaudeCat
+namespace ClaudeMascot
 {
-    // Win32 declarations that only the cat needs.
-    internal static class CatNative
+    // Win32 declarations that only the mascot needs.
+    internal static class MascotNative
     {
         public const int WM_COPYDATA = 0x004A;
         public const int WS_EX_TOPMOST = 0x00000008;

@@ -3,7 +3,7 @@ using System.Threading;
 using System.Windows.Forms;
 using FishDesk;
 
-namespace ClaudeCat
+namespace ClaudeMascot
 {
     internal static class Program
     {
@@ -20,7 +20,7 @@ namespace ClaudeCat
                 HookSender.Run();
                 return;
             }
-            using (new Mutex(true, @"Local\ClaudeCat", out isFirst))
+            using (new Mutex(true, @"Local\ClaudeMascot", out isFirst))
             {
                 if (!isFirst)
                 {

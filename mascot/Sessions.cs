@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace ClaudeCat
+namespace ClaudeMascot
 {
     // What a Claude session is doing; a higher value matters more to the user.
     // Done and Failed only last seconds, so they may cover a working session.

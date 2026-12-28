@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Linq;
 
-namespace ClaudeCat
+namespace ClaudeMascot
 {
     // Draws the Claude mascot out of blocks, as it looks in the terminal.
     // The origin is on the ground under its middle, y grows downward, and one

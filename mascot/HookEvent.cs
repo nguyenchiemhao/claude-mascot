@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Web.Script.Serialization;
 
-namespace ClaudeCat
+namespace ClaudeMascot
 {
-    // The few facts the cat needs from one Claude Code hook call.
+    // The few facts the mascot needs from one Claude Code hook call.
     // Prompts, commands and results are left out on purpose.
     internal class HookEvent
     {
@@ -79,7 +79,7 @@ namespace ClaudeCat
             };
         }
 
-        // Writes the event as one line for the running cat
+        // Writes the event as one line for the running mascot
         // Input: none
         // Output: text
         public string ToText()

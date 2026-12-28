@@ -1,7 +1,7 @@
-# Claude Cat
+# Claude Mascot
 
 The Claude mascot sits on the Windows taskbar and shows what Claude Code is
-doing on this PC. (The first version was a cat, hence the name.)
+doing on this PC.
 
 | Claude | Mascot |
 | --- | --- |
@@ -30,8 +30,8 @@ doing on this PC. (The first version was a cat, hence the name.)
 ## Build and start
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File cat\build.ps1
-cat\bin\ClaudeCat.exe
+powershell -ExecutionPolicy Bypass -File mascot\build.ps1
+mascot\bin\ClaudeMascot.exe
 ```
 
 The build also runs the checks. No download is needed.
@@ -49,7 +49,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -64,7 +64,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -79,7 +79,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -94,7 +94,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -109,7 +109,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -124,7 +124,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -139,7 +139,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -154,7 +154,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -169,7 +169,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -184,7 +184,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -199,7 +199,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -214,7 +214,7 @@ the folder is somewhere else:
         "hooks": [
           {
             "type": "command",
-            "command": "D:\\Claude-Cat\\cat\\bin\\ClaudeCat.exe",
+            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
             "args": [
               "--hook"
             ],
@@ -228,15 +228,26 @@ the folder is somewhere else:
 }
 ```
 
-Each hook starts `ClaudeCat.exe --hook` in the background. It passes on the event,
+Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the event,
 session, tool, agent and folder name, and nothing leaves the PC. Prompts and
 results are not kept. Without a running mascot it ends at once.
+
+## After moving or renaming the folder
+
+Exit the mascot from its tray icon first. Then, in the new folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File mascot\relink.ps1
+```
+
+It corrects the path in the hooks and in "Start with Windows", and starts the
+mascot.
 
 ## Good to know
 
 - Claude sessions in the cloud do not use the hooks on this PC.
 - A session or agent that vanishes while working is forgotten after 30 minutes.
-- Problems are logged in `%LOCALAPPDATA%\ClaudeCat\log.txt`.
+- Problems are logged in `%LOCALAPPDATA%\ClaudeMascot\log.txt`.
 
 # Fish Desk
 

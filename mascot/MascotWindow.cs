@@ -10,13 +10,13 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using FishDesk;
 
-namespace ClaudeCat
+namespace ClaudeMascot
 {
     // The mascots on the taskbar: one for each busy session, or a single idle one.
     internal class MascotWindow : Form
     {
         // The hook finds the app by this title
-        public const string WindowTitle = "ClaudeCat.Events";
+        public const string WindowTitle = "ClaudeMascot.Events";
         private const int AwakeFrameMs = 50;
         private const int AsleepFrameMs = 150;
         private const double GreetSeconds = 1.6;
@@ -68,7 +68,7 @@ namespace ClaudeCat
             {
                 CreateParams parameters = base.CreateParams;
 
-                parameters.ExStyle |= Native.WS_EX_LAYERED | CatNative.WS_EX_TOPMOST | CatNative.WS_EX_TOOLWINDOW | CatNative.WS_EX_NOACTIVATE;
+                parameters.ExStyle |= Native.WS_EX_LAYERED | MascotNative.WS_EX_TOPMOST | MascotNative.WS_EX_TOOLWINDOW | MascotNative.WS_EX_NOACTIVATE;
                 return parameters;
             }
         }
@@ -96,15 +96,15 @@ namespace ClaudeCat
         // Output: none
         protected override void WndProc(ref Message message)
         {
-            if (message.Msg == CatNative.WM_COPYDATA)
+            if (message.Msg == MascotNative.WM_COPYDATA)
             {
-                Receive((CatNative.CopyData)message.GetLParam(typeof(CatNative.CopyData)));
+                Receive((MascotNative.CopyData)message.GetLParam(typeof(MascotNative.CopyData)));
                 message.Result = new IntPtr(1);
                 return;
             }
-            if (message.Msg == CatNative.WM_MOUSEACTIVATE)
+            if (message.Msg == MascotNative.WM_MOUSEACTIVATE)
             {
-                message.Result = new IntPtr(CatNative.MA_NOACTIVATE);
+                message.Result = new IntPtr(MascotNative.MA_NOACTIVATE);
                 return;
             }
             base.WndProc(ref message);
@@ -182,7 +182,7 @@ namespace ClaudeCat
         // Applies an event sent by the hook
         // Input: message data
         // Output: none
-        private void Receive(CatNative.CopyData data)
+        private void Receive(MascotNative.CopyData data)
         {
             HookEvent hook = null;
 
@@ -235,7 +235,7 @@ namespace ClaudeCat
                     graphics.ScaleTransform(scale, scale);
                     DrawText(graphics, shown, position, scale, width);
                 }
-                CatNative.Present(Handle, picture, position);
+                MascotNative.Present(Handle, picture, position);
             }
             timer.Interval = isAsleep && shown.Count == 1 ? AsleepFrameMs : AwakeFrameMs;
         }
@@ -308,7 +308,7 @@ namespace ClaudeCat
         // Output: 1 for 100%
         private float GetScale()
         {
-            return CatNative.GetDpiForWindow(Handle) / 96f;
+            return MascotNative.GetDpiForWindow(Handle) / 96f;
         }
 
         // Reads the place from the last run
