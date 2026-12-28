@@ -27,210 +27,92 @@ doing on this PC.
 - The tray icon has "Start with Windows" and "Exit".
 - They hide while a full-screen app is active or the PC is locked.
 
-## Build and start
+## Install on a PC
 
-```powershell
-powershell -ExecutionPolicy Bypass -File mascot\build.ps1
-mascot\bin\ClaudeMascot.exe
+Needs 64-bit Windows 10 or 11, Git, and Claude Code (tested with 2.1.340).
+The compiler is part of Windows, so there is nothing else to download.
+
+### Let Claude Code do it
+
+Open Claude Code in the folder that should hold the app and paste this:
+
+```text
+Install Claude Mascot on this Windows PC from
+https://github.com/nguyenchiemhao/claude-mascot
+
+1. Clone the repository into the current folder and read its README.md. If it is
+   already there, use it.
+2. Build it: powershell -ExecutionPolicy Bypass -File mascot\build.ps1
+   Stop and show me the output if a check or the build fails.
+3. Back up %USERPROFILE%\.claude\settings.json. Then add the 12 hooks from the
+   README section "Install by hand" to it, with the full path of the
+   ClaudeMascot.exe you built. Create the file if it is missing. Keep every
+   other setting and every existing hook, and do not add a hook twice.
+4. Check that the file is still valid JSON and show me what changed.
+5. Start mascot\bin\ClaudeMascot.exe and check that the process is running.
+6. Tell me how to turn on "Start with Windows" in the tray menu. Do not turn it
+   on yourself.
 ```
 
-The build also runs the checks. No download is needed.
+### Install by hand
 
-## Connect it to Claude Code
+1. Get the code and build it. The build also runs the checks.
 
-Add these hooks to `%USERPROFILE%\.claude\settings.json` and correct the path if
-the folder is somewhere else:
+   ```powershell
+   git clone https://github.com/nguyenchiemhao/claude-mascot.git
+   cd claude-mascot
+   powershell -ExecutionPolicy Bypass -File mascot\build.ps1
+   ```
+
+2. Add these hooks to `%USERPROFILE%\.claude\settings.json`. If the file already
+   has settings, add only the `"hooks"` part. If it already has a hook for one of
+   these events, add the new entry to that event's list.
+
+   The path does not have to be right yet: the next step corrects it.
 
 ```json
 {
   "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "Notification": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "StopFailure": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "Interrupt": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SubagentStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe",
-            "args": [
-              "--hook"
-            ],
-            "async": true,
-            "timeout": 10
-          }
-        ]
-      }
-    ]
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }],
+    "PreToolUse": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }],
+    "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }],
+    "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }],
+    "Notification": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }],
+    "StopFailure": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }],
+    "Interrupt": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }],
+    "SubagentStart": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }],
+    "SubagentStop": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "D:\\claude-mascot\\mascot\\bin\\ClaudeMascot.exe", "args": ["--hook"], "async": true, "timeout": 10 }] }]
   }
 }
 ```
 
+3. Correct the path and start the mascot:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File mascot\relink.ps1
+   ```
+
+4. To start it with Windows, right-click the mascot in the notification area and
+   choose "Start with Windows".
+
+Send Claude Code a message: the mascot starts typing. If it does not, restart
+Claude Code.
+
+### What the hooks do
+
 Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the event,
 session, tool, agent and folder name, and nothing leaves the PC. Prompts and
 results are not kept. Without a running mascot it ends at once.
+
+### Uninstall
+
+1. Turn off "Start with Windows" in the tray menu and choose "Exit".
+2. Remove the 12 hooks from `settings.json`. Do this before deleting the folder,
+   or Claude Code calls a file that no longer exists.
+3. Delete the folder and `%LOCALAPPDATA%\ClaudeMascot`.
 
 ## After moving or renaming the folder
 
@@ -249,7 +131,12 @@ mascot.
 - A session or agent that vanishes while working is forgotten after 30 minutes.
 - Problems are logged in `%LOCALAPPDATA%\ClaudeMascot\log.txt`.
 
+---
+
 # Fish Desk
+
+An older, separate app in the same repository. The mascot does not need it, but
+they share a few files in `host`.
 
 A 3D fish tank that runs in the browser or as the Windows desktop wallpaper.
 Click to drop food. Fish swim, eat, grow, breed, age and die in real time.
