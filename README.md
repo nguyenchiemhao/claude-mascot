@@ -46,12 +46,15 @@ doing on this PC.
   the session.
 - Sessions and their times survive a restart of the mascot.
 - A sky stands above the mascots, and the mouse goes through it: sun by day, moon
-  and stars by night (6:00 to 18:00). Each season adds something slow: blossoms in
-  spring, birds on summer days, leaves in autumn, a cold wind with a few ice crystals
+  and stars by night. The sun rises at 6:00 and sets at 18:00, or at the real times
+  with real weather, and turns red when it is low. Each season adds something slow: blossoms in
+  spring, birds on summer days and fireflies on summer nights, leaves in autumn, a cold wind with a few ice crystals
   in winter (only the wind above 18 °C). Holidays bring their own things: New Year, Tet, Valentine, 30 April,
   2 September, Mid-Autumn, Halloween and Christmas.
 - The mascots dress for that sky: an umbrella in the rain, a scarf in the snow, at
   18 °C and below or in winter without real weather, sunglasses in the sun (with real weather, or in summer).
+- Confetti flies for 15 seconds when Claude finishes a turn of 10 minutes or more, but
+  not in the focus mode.
 - After 90 minutes at the PC a mascot stretches and asks you to take a break, for 30
   seconds and again every 15 minutes. Five minutes without mouse and keyboard count as
   a break. It makes no sound, and stays away in the focus mode.

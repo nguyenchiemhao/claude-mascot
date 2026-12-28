@@ -56,8 +56,12 @@ namespace ClaudeMascot
             GraphicsState state = graphics.Save();
 
             graphics.TranslateTransform(x, y);
+            if (sky.Dusk > 0)
+            {
+                DrawGlow(graphics, 70, Color.FromArgb((int)(170 * sky.Dusk), 255, 110, 60));
+            }
             using (Pen line = new Pen(Ink, 2.5f))
-            using (Brush sun = new SolidBrush(Color.FromArgb(255, 196, 40)))
+            using (Brush sun = new SolidBrush(Color.FromArgb(255, (int)(196 - 100 * sky.Dusk), 40)))
             using (Brush moon = new SolidBrush(Color.FromArgb(255, 240, 180)))
             using (Pen ray = new Pen(Color.FromArgb(255, 170, 30), 4) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             {
@@ -93,6 +97,41 @@ namespace ClaudeMascot
             if (sky.IsRainy)
             {
                 DrawCloud(graphics, x + 14, y + 16, 1, DarkCloud);
+            }
+        }
+
+        // Draws light that fades to all sides
+        // Input: graphics, radius, color of the middle
+        // Output: none
+        private static void DrawGlow(Graphics graphics, float radius, Color color)
+        {
+            using (GraphicsPath circle = new GraphicsPath())
+            {
+                circle.AddEllipse(-radius, -radius, radius * 2, radius * 2);
+                using (PathGradientBrush light = new PathGradientBrush(circle) { CenterColor = color, SurroundColors = new[] { Color.FromArgb(0, color) } })
+                {
+                    graphics.FillPath(light, circle);
+                }
+            }
+        }
+
+        // Draws fireflies that wander and glow in turn
+        // Input: graphics, size of the area, time
+        // Output: none
+        private static void DrawFireflies(Graphics graphics, float width, float height, double time)
+        {
+            for (int i = 0; i < 7; i++)
+            {
+                float light = Math.Max(0, MascotArt.Wave(time + i * 1.7, 5));
+                GraphicsState state = graphics.Save();
+
+                graphics.TranslateTransform(Spread(i) * width + MascotArt.Wave(time + i * 3, 11) * 22, height * (0.4f + 0.5f * Spread(i * 5 + 2)) + MascotArt.Wave(time + i, 7) * 12);
+                DrawGlow(graphics, 13, Color.FromArgb((int)(230 * light), 215, 255, 90));
+                using (Brush body = new SolidBrush(Color.FromArgb((int)(255 * light), 245, 255, 170)))
+                {
+                    graphics.FillEllipse(body, -2.5f, -2.5f, 5, 5);
+                }
+                graphics.Restore(state);
             }
         }
 
@@ -221,7 +260,7 @@ namespace ClaudeMascot
         }
 
         // Draws what belongs to the season, fewer and slower than the weather:
-        // blossoms, birds, leaves or a cold wind
+        // blossoms, birds, fireflies, leaves or a cold wind
         // Input: graphics, size of the area, sky, time
         // Output: none
         private static void DrawSeason(Graphics graphics, float width, float height, Sky sky, double time)
@@ -245,6 +284,10 @@ namespace ClaudeMascot
             if (sky.HasBirds)
             {
                 DrawBirds(graphics, width, time);
+            }
+            if (sky.HasFireflies)
+            {
+                DrawFireflies(graphics, width, height, time);
             }
         }
 
@@ -646,7 +689,7 @@ namespace ClaudeMascot
         // Lets many things repeat the same way at different moments
         // Input: turns so far, number of the thing
         // Output: 0 to 1
-        private static float Phase(double turns, int number)
+        public static float Phase(double turns, int number)
         {
             // An uneven start keeps the drops from falling in rows.
             return (float)((turns + Math.Abs(Math.Sin(number * 12.9898) * 43758.5453)) % 1);

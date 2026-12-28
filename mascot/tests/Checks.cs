@@ -48,6 +48,8 @@ namespace ClaudeMascot
             CheckCloudOverSun();
             CheckGear();
             CheckBreaks();
+            CheckParty();
+            CheckSun();
             if (args.Length > 0)
             {
                 DrawSheet(args[0]);
@@ -347,6 +349,65 @@ namespace ClaudeMascot
             Equal("an old report is not used", Gear.None, Sky.At(noon, Sky.BySeason, coldRain).Gear);
         }
 
+        // Celebrates the end of long work only
+        // Input: none
+        // Output: none
+        private static void CheckParty()
+        {
+            Sessions sessions = new Sessions();
+            DateTime end = Start.AddMinutes(10);
+
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
+            sessions.Apply(Create("PreToolUse", "Bash", "", "", "s", 2), Start.AddMinutes(9));
+            Equal("no party at work", false, Current(sessions, end).IsParty);
+            sessions.Apply(Create("Stop", "", "", "", "s", 3), end);
+            Equal("party after 10 minutes", true, Current(sessions, end).IsParty);
+            Equal("a long party", true, Current(sessions, end.AddSeconds(14)).IsParty);
+            Equal("the party ends", Mood.Idle, Current(sessions, end.AddSeconds(16)).Mood);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 4), end.AddMinutes(1));
+            sessions.Apply(Create("Stop", "", "", "", "s", 5), end.AddMinutes(10));
+            Equal("no party for short work", false, Current(sessions, end.AddMinutes(10)).IsParty);
+            Equal("short work is done", Mood.Done, Current(sessions, end.AddMinutes(10)).Mood);
+            Equal("short work ends soon", Mood.Idle, Current(sessions, end.AddMinutes(10).AddSeconds(8)).Mood);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 6), end.AddMinutes(11));
+            sessions.Apply(Create("StopFailure", "", "", "", "s", 7), end.AddMinutes(31));
+            Equal("no party after a failure", false, Current(sessions, end.AddMinutes(31)).IsParty);
+        }
+
+        // Follows the real sunrise and sunset
+        // Input: none
+        // Output: none
+        private static void CheckSun()
+        {
+            // Hanoi on 28 December 2026: 23:32 to 10:24 UTC
+            const string Current = "{\"current\":{\"temperature_2m\":19.1,\"weather_code\":0}";
+            WeatherReport hanoi = WeatherReport.FromJson(Current + ",\"daily\":{\"sunrise\":[1798414336],\"sunset\":[1798453443]}}");
+            WeatherReport polar = WeatherReport.FromJson(Current + ",\"daily\":{\"sunrise\":[1798416000],\"sunset\":[1798416000]}}");
+            DateTime rise = new DateTime(2026, 12, 27, 23, 32, 16, DateTimeKind.Utc).ToLocalTime();
+            DateTime set = new DateTime(2026, 12, 28, 10, 24, 3, DateTimeKind.Utc).ToLocalTime();
+
+            Equal("before sunrise", false, Sky.At(rise.AddMinutes(-1), "Hanoi", hanoi).IsDay);
+            Equal("after sunrise", true, Sky.At(rise.AddMinutes(1), "Hanoi", hanoi).IsDay);
+            Equal("before sunset", true, Sky.At(set.AddMinutes(-1), "Hanoi", hanoi).IsDay);
+            Equal("after sunset", false, Sky.At(set.AddMinutes(1), "Hanoi", hanoi).IsDay);
+            Equal("sun at noon", 0.5, Math.Round(Sky.At(rise.AddTicks((set - rise).Ticks / 2), "Hanoi", hanoi).Progress, 2));
+            Equal("moon at midnight", 0.5, Math.Round(Sky.At(rise.AddTicks((set - rise).Ticks / 2).AddHours(12), "Hanoi", hanoi).Progress, 2));
+            Equal("red at sunset", 1.0, Math.Round(Sky.At(set.AddSeconds(-1), "Hanoi", hanoi).Dusk, 2));
+            Equal("no red at noon", 0f, Sky.At(rise.AddHours(5), "Hanoi", hanoi).Dusk);
+            Equal("no red at night", 0f, Sky.At(set.AddMinutes(5), "Hanoi", hanoi).Dusk);
+            Equal("polar night", false, Sky.At(rise.AddHours(5), "Hanoi", polar).IsDay);
+            Equal("other modes keep 6:00", false, Sky.At(new DateTime(2026, 12, 28, 5, 59, 0), Sky.BySeason, hanoi).IsDay);
+            Equal("asks for the sun", true, WeatherReport.UrlFor("Hanoi").Contains("&daily=sunrise,sunset&forecast_days=1&timeformat=unixtime"));
+            foreach (string damaged in new[] { "", ",\"daily\":5", ",\"daily\":{}", ",\"daily\":{\"sunrise\":[],\"sunset\":[]}", ",\"daily\":{\"sunrise\":[null],\"sunset\":[1]}" })
+            {
+                Equal("weather without the sun " + damaged, true, Sky.At(new DateTime(2026, 12, 28, 6, 0, 0), "Hanoi", WeatherReport.FromJson(Current + damaged + "}")).IsDay);
+            }
+            Equal("fireflies on summer nights", true, Sky.At(new DateTime(2026, 7, 10, 21, 0, 0), Sky.BySeason, null).HasFireflies);
+            Equal("no fireflies by day", false, Sky.At(new DateTime(2026, 7, 10, 9, 0, 0), Sky.BySeason, null).HasFireflies);
+            Equal("no fireflies in the rain", false, Sky.At(new DateTime(2026, 7, 10, 21, 0, 0), "Rain", null).HasFireflies);
+            Equal("no fireflies in winter", false, Sky.At(new DateTime(2026, 1, 10, 21, 0, 0), Sky.BySeason, null).HasFireflies);
+        }
+
         // Works out when to remind of a break
         // Input: none
         // Output: none
@@ -385,7 +446,7 @@ namespace ClaudeMascot
         // Output: none
         private static void CheckCloudOverSun()
         {
-            for (int hour = 6; hour < 18; hour++)
+            for (int hour = 7; hour < 18; hour++)
             {
                 float visible = (float)CountSun(Weather.Rain, hour, hour * 7) / CountSun(Weather.Clear, hour, hour * 7);
 
@@ -846,6 +907,10 @@ namespace ClaudeMascot
                     MascotArt.Draw(graphics, Pose.Sit, 1.2, PointF.Empty, MascotArt.HatFor(i % 10, new DateTime(2026, i < 10 ? 12 : 6, 1)));
                 }
                 DrawSkies(graphics);
+                graphics.ResetTransform();
+                graphics.TranslateTransform(sheet.Width - 200, 3 * MascotArt.Height + 2 * SkySheetHeight);
+                MascotArt.Draw(graphics, Pose.Jump, 1.2, PointF.Empty, 1);
+                MascotArt.DrawConfetti(graphics, 1.2);
                 for (int i = 0; i < poses.Length; i++)
                 {
                     graphics.ResetTransform();
@@ -869,7 +934,7 @@ namespace ClaudeMascot
                 bool isWeather = i < 8;
                 Sky sky = new Sky
                 {
-                    Time = new DateTime(2026, 1, 1, i % 2 == 0 ? 9 : 21, 0, 0),
+                    Time = i == 0 ? new DateTime(2026, 1, 1, 17, 40, 0) : new DateTime(2026, 1, 1, i % 2 == 0 ? 9 : 21, 0, 0),
                     Season = i == 6 ? Season.Spring : i == 7 ? Season.Autumn : i == 8 ? Season.Winter : Season.Summer,
                     Weather = isWeather && i < weathers.Length ? weathers[i] : Weather.Clear,
                     Holiday = isWeather ? Holiday.None : holidays[i - 8],

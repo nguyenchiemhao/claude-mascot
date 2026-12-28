@@ -401,6 +401,10 @@ namespace ClaudeMascot
             graphics.TranslateTransform(x, 0);
             // Two that clap hands must move together.
             MascotArt.Draw(graphics, pose, status.Clap != 0 ? seconds : seconds + x * 0.01, LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear);
+            if (status.IsParty && !IsFocusOn)
+            {
+                MascotArt.DrawConfetti(graphics, seconds);
+            }
             graphics.TranslateTransform(MascotArt.Width - AgentsOverlap, 0);
             MascotArt.DrawAgents(graphics, status.Agents, seconds);
             return pose == Pose.Sleep && status.Agents.Count == 0;

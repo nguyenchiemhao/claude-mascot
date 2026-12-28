@@ -63,6 +63,10 @@ namespace ClaudeMascot
         public Weather Weather;
         public int Temperature;
 
+        // Sunrise in the time of this PC and the length of the day, null when unknown
+        public TimeSpan? Sunrise;
+        public TimeSpan? DayLength;
+
         // Builds the address that reports the weather of a city
         // Input: city
         // Output: address, empty for an unknown city
@@ -85,7 +89,7 @@ namespace ClaudeMascot
         // Output: address
         private static string UrlForPlace(string place)
         {
-            return "https://api.open-meteo.com/v1/forecast?" + place + "&current=temperature_2m,weather_code";
+            return "https://api.open-meteo.com/v1/forecast?" + place + "&current=temperature_2m,weather_code&daily=sunrise,sunset&forecast_days=1&timeformat=unixtime";
         }
 
         // Reads the answer of the service
@@ -98,6 +102,7 @@ namespace ClaudeMascot
             object value;
             object code;
             object temperature;
+            WeatherReport report;
 
             try
             {
@@ -122,7 +127,39 @@ namespace ClaudeMascot
             {
                 return null;
             }
-            return new WeatherReport { Weather = WeatherOf((int)code), Temperature = (int)Math.Round(Convert.ToDecimal(temperature, CultureInfo.InvariantCulture)) };
+            report = new WeatherReport { Weather = WeatherOf((int)code), Temperature = (int)Math.Round(Convert.ToDecimal(temperature, CultureInfo.InvariantCulture)) };
+            if (answer.TryGetValue("daily", out value))
+            {
+                report.ReadSun(value as Dictionary<string, object>);
+            }
+            return report;
+        }
+
+        // Takes sunrise and sunset; without them the usual times stay
+        // Input: "daily" part of the answer, or null
+        // Output: none
+        private void ReadSun(Dictionary<string, object> daily)
+        {
+            int? rise = ReadTime(daily, "sunrise");
+            int? set = ReadTime(daily, "sunset");
+
+            if (rise != null && set != null)
+            {
+                Sunrise = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(rise.Value).ToLocalTime().TimeOfDay;
+                // Both are the same in a polar night.
+                DayLength = TimeSpan.FromSeconds(Math.Max(0, Math.Min(24 * 60 * 60, (long)set - (long)rise)));
+            }
+        }
+
+        // Reads the first time of a list
+        // Input: "daily" part of the answer or null, name
+        // Output: seconds since 1970, or null
+        private static int? ReadTime(Dictionary<string, object> daily, string name)
+        {
+            object value;
+            object[] times = daily != null && daily.TryGetValue(name, out value) ? value as object[] : null;
+
+            return times != null && times.Length > 0 ? times[0] as int? : null;
         }
 
         // Sorts the weather codes of the World Meteorological Organization
@@ -153,11 +190,11 @@ namespace ClaudeMascot
     // What the sky above the mascots shows at one moment.
     internal class Sky
     {
+        private static readonly TimeSpan OneDay = TimeSpan.FromDays(1);
         public const string BySeason = "By season";
         public const string Auto = "Auto";
         public const string Off = "Off";
-        private const int Sunrise = 6;
-        private const int Sunset = 18;
+        private const double DuskMinutes = 45;
         private const int Cold = 18;
 
         public DateTime Time;
@@ -165,10 +202,20 @@ namespace ClaudeMascot
         public Season Season;
         public Holiday Holiday;
 
+        // Time of day when the sun rises, and how long it stays; real when the weather is
+        public TimeSpan Sunrise = TimeSpan.FromHours(6);
+        public TimeSpan DayLength = TimeSpan.FromHours(12);
+
+        // Time since the last sunrise, less than a day
+        private TimeSpan SinceSunrise
+        {
+            get { return TimeSpan.FromTicks((Time.TimeOfDay - Sunrise + OneDay).Ticks % OneDay.Ticks); }
+        }
+
         // Tells whether the sun is up
         public bool IsDay
         {
-            get { return Time.Hour >= Sunrise && Time.Hour < Sunset; }
+            get { return SinceSunrise < DayLength; }
         }
 
         // Real temperature, null when the weather is not real
@@ -184,6 +231,23 @@ namespace ClaudeMascot
         public bool HasBirds
         {
             get { return Season == Season.Summer && IsDay && Weather <= Weather.Cloudy; }
+        }
+
+        // Tells whether fireflies glow
+        public bool HasFireflies
+        {
+            get { return Season == Season.Summer && !IsDay && Weather <= Weather.Cloudy; }
+        }
+
+        // How red the low sun is, 0 to 1
+        public float Dusk
+        {
+            get
+            {
+                double fromHorizon = Math.Min(SinceSunrise.TotalMinutes, (DayLength - SinceSunrise).TotalMinutes);
+
+                return IsDay ? (float)Math.Max(0, 1 - fromHorizon / DuskMinutes) : 0;
+            }
         }
 
         // What suits this weather
@@ -215,7 +279,12 @@ namespace ClaudeMascot
         // Way of the sun or the moon over the sky, 0 to 1
         public float Progress
         {
-            get { return (float)(((Time.TimeOfDay.TotalHours - (IsDay ? Sunrise : Sunset)) + 24) % 24 / 12); }
+            get
+            {
+                TimeSpan sinceSunset = SinceSunrise - DayLength;
+
+                return (float)(IsDay ? SinceSunrise.TotalHours / DayLength.TotalHours : sinceSunset.TotalHours / (OneDay - DayLength).TotalHours);
+            }
         }
 
         // Tells whether an option needs no weather service
@@ -245,6 +314,8 @@ namespace ClaudeMascot
             {
                 sky.Weather = report.Weather;
                 sky.Temperature = report.Temperature;
+                sky.Sunrise = report.Sunrise ?? sky.Sunrise;
+                sky.DayLength = report.DayLength ?? sky.DayLength;
             }
             return sky;
         }

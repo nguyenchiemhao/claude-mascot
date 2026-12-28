@@ -203,6 +203,31 @@ namespace ClaudeMascot
             graphics.Restore(state);
         }
 
+        // Draws paper that flies up on both sides and rains down
+        // Input: graphics with the area of a mascot, time
+        // Output: none
+        public static void DrawConfetti(Graphics graphics, double time)
+        {
+            Color[] colors = { Color.FromArgb(255, 80, 80), Color.FromArgb(90, 210, 110), Color.FromArgb(255, 205, 60), Color.FromArgb(90, 160, 255), Color.FromArgb(200, 110, 240) };
+
+            for (int i = 0; i < 36; i++)
+            {
+                GraphicsState state = Begin(graphics, Width / 2f);
+                int side = i % 2 == 0 ? 1 : -1;
+                float phase = SkyArt.Phase(time / 2.6, i);
+                float x = side * (50 + phase * (30 - SkyArt.Phase(0, i + 100) * 110));
+                float y = -8 - phase * (1 - phase) * (300 + SkyArt.Phase(0, i + 200) * 370);
+
+                graphics.TranslateTransform(x, y);
+                graphics.RotateTransform((float)(time * 260 + i * 40) % 360);
+                using (Brush paper = new SolidBrush(colors[i % colors.Length]))
+                {
+                    graphics.FillRectangle(paper, -4, -2.5f, 8, 5);
+                }
+                graphics.Restore(state);
+            }
+        }
+
         // Chooses the hat of a session; Santa only comes in December
         // Input: look or -1 for none, date
         // Output: hat for Draw

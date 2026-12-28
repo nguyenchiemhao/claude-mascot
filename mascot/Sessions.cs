@@ -63,6 +63,9 @@ namespace ClaudeMascot
         // True when one command has run for so long that it may hang
         public bool IsStuck = false;
 
+        // True when Claude has just finished long work
+        public bool IsParty = false;
+
         // Side of the neighbour to clap hands with: -1 left, 1 right, 0 none
         public int Clap = 0;
         public List<AgentStatus> Agents = new List<AgentStatus>();
@@ -77,6 +80,9 @@ namespace ClaudeMascot
     // Follows all Claude sessions on this PC through their hook events.
     internal class Sessions
     {
+        private static readonly TimeSpan LongWork = TimeSpan.FromMinutes(10);
+        private static readonly TimeSpan PartyTime = TimeSpan.FromSeconds(15);
+
         // Everything known about one session
         private class Session
         {
@@ -275,18 +281,21 @@ namespace ClaudeMascot
         // Output: status
         private static Status StatusOf(Session session, DateTime now)
         {
-            Mood mood = now - session.Since <= LongestStay(session.Mood) ? session.Mood : Mood.Idle;
+            TimeSpan time = (session.StoppedAt ?? now) - session.StartedAt;
+            bool isParty = session.Mood == Mood.Done && time >= LongWork;
+            Mood mood = now - session.Since <= (isParty ? PartyTime : LongestStay(session.Mood)) ? session.Mood : Mood.Idle;
 
             return new Status
             {
                 Mood = mood,
                 IsUrgent = mood == Mood.Waiting && now - session.WaitingSince >= Patience,
                 IsStuck = IsStuck(session, now),
+                IsParty = isParty && mood == Mood.Done,
                 Folder = session.Folder,
                 Look = session.Look,
                 App = session.App,
                 Link = session.Link,
-                Time = (session.StoppedAt ?? now) - session.StartedAt,
+                Time = time,
                 Agents = session.Agents.Values
                     .Where(agent => IsPresent(agent, now))
                     .OrderBy(agent => agent.Look)
