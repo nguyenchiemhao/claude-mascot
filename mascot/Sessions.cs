@@ -43,6 +43,15 @@ namespace ClaudeMascot
         }
     }
 
+    // What a session does between its work and its leave
+    internal enum Leisure
+    {
+        None,
+        Rest,
+        Chat,
+        Bye,
+    }
+
     // What the taskbar shows for one session
     internal class Status
     {
@@ -75,6 +84,17 @@ namespace ClaudeMascot
 
         // Height of the jump in the current frame
         public float Lift = 0;
+
+        public Leisure Leisure = Leisure.None;
+
+        // 1 for full size, less in the last moment before it leaves
+        public float Size = 1;
+
+        // True for the one that speaks in a chat
+        public bool IsTalking = false;
+
+        // Side of the one it talks to: -1 left, 1 right, 0 nobody
+        public int Facing = 0;
 
         // True while the news is fresh enough to show it unasked
         public bool IsNew = false;
@@ -109,6 +129,10 @@ namespace ClaudeMascot
         private static readonly TimeSpan LongWork = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan PartyTime = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan QuestionTime = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan CoffeeTime = TimeSpan.FromSeconds(20);
+        private static readonly TimeSpan ChatTime = TimeSpan.FromSeconds(12);
+        private static readonly TimeSpan TalkTime = TimeSpan.FromSeconds(2.5);
+        private static readonly TimeSpan ByeTime = TimeSpan.FromSeconds(3);
         private static readonly TimeSpan NewsTime = TimeSpan.FromSeconds(5);
 
         // Everything known about one session
@@ -124,6 +148,14 @@ namespace ClaudeMascot
             // Only in memory: what Claude asks is nobody's business on the disk
             [ScriptIgnore]
             public string Question = "";
+
+            // When it says goodbye, null before the rest after its work
+            [ScriptIgnore]
+            public DateTime? LeaveAt;
+
+            // End of the talk with other resting sessions
+            [ScriptIgnore]
+            public DateTime? ChatUntil;
             public DateTime Since;
             public DateTime WaitingSince;
             public DateTime ToolNews;
@@ -275,12 +307,13 @@ namespace ClaudeMascot
                 session.WaitingAgent = hook.Agent;
             }
             // Background agents may go on after the turn; Claude reports back after them.
-            isAllDone = mood == Mood.Done && session.Mood != Mood.Done && !session.Agents.Values.Any(agent => agent.IsRunning && IsPresent(agent, now));
+            isAllDone = mood == Mood.Done && session.Mood != Mood.Done && !HasRunningAgents(session, now);
             FollowClock(session, mood.Value, now);
             session.Order = hook.Order;
             session.HasEnded = hook.Name == "SessionEnd";
             session.Mood = mood.Value;
             session.Since = now;
+            session.LeaveAt = session.ChatUntil = null;
             return startsWaiting ? Mood.Waiting : isAllDone ? Mood.Done : (Mood?)null;
         }
 
@@ -296,6 +329,7 @@ namespace ClaudeMascot
             {
                 all.Remove(key);
             }
+            FollowLeisure(now);
             shown = all.Values
                 .Select(session => new { session.Number, session.Since, Status = StatusOf(session, now) })
                 .Where(item => IsBusy(item.Status))
@@ -310,7 +344,110 @@ namespace ClaudeMascot
                 shown.Add(new Status());
             }
             PairUp(shown);
+            FindCompany(shown, now);
             return shown;
+        }
+
+        // Lets finished sessions rest, and talk when another one joins them
+        // Input: current time
+        // Output: none
+        private void FollowLeisure(DateTime now)
+        {
+            List<Session> resting = all.Values.Where(session => session.Mood == Mood.Done && now >= RestStart(session, now) && !HasRunningAgents(session, now)).ToList();
+            bool isJoined = false;
+
+            foreach (Session session in resting)
+            {
+                if (session.LeaveAt == null)
+                {
+                    session.LeaveAt = session.Question != "" ? session.Since + QuestionTime : RestStart(session, now) + CoffeeTime;
+                    isJoined |= now < session.LeaveAt;
+                }
+                else if (session.Question == "" && session.LeaveAt - now > CoffeeTime)
+                {
+                    // Its window has closed, so nobody will answer.
+                    session.LeaveAt = now;
+                }
+            }
+            resting.RemoveAll(session => now >= session.LeaveAt);
+            if (!isJoined || resting.Count < 2)
+            {
+                return;
+            }
+            foreach (Session session in resting)
+            {
+                session.ChatUntil = now + ChatTime;
+                session.LeaveAt = session.Question != "" ? session.LeaveAt : session.ChatUntil;
+            }
+        }
+
+        // Works out what a finished session does in its free time. One with a
+        // question only waves to its friends, and stays.
+        // Input: session, current time
+        // Output: leisure
+        private static Leisure LeisureOf(Session session, DateTime now)
+        {
+            if (session.LeaveAt == null || now >= session.LeaveAt + ByeTime)
+            {
+                return Leisure.None;
+            }
+            if (now >= session.LeaveAt || (now >= session.ChatUntil && now < session.ChatUntil + ByeTime))
+            {
+                return Leisure.Bye;
+            }
+            if (now < session.ChatUntil)
+            {
+                return Leisure.Chat;
+            }
+            return now < RestStart(session, now) + CoffeeTime ? Leisure.Rest : Leisure.None;
+        }
+
+        // Turns those who talk to each other, and gives them the word in turn
+        // Input: sessions to show, current time
+        // Output: none
+        private static void FindCompany(List<Status> shown, DateTime now)
+        {
+            List<Status> friends = shown.Where(status => status.Leisure == Leisure.Chat).ToList();
+            int speaker;
+
+            if (friends.Count == 1)
+            {
+                friends[0].Leisure = Leisure.Rest;
+            }
+            if (shown.Count(status => status.Leisure == Leisure.Bye) == 1)
+            {
+                // Nobody left to wave to.
+                shown.Where(status => status.Leisure == Leisure.Bye && status.Question != "").ToList().ForEach(status => status.Leisure = Leisure.None);
+            }
+            if (friends.Count < 2)
+            {
+                return;
+            }
+            speaker = (int)(now.Ticks / TalkTime.Ticks % friends.Count);
+            for (int i = 0; i < friends.Count; i++)
+            {
+                friends[i].IsTalking = i == speaker;
+                // The first one stands on the right.
+                friends[i].Facing = i < speaker || (i == speaker && i + 1 < friends.Count) ? -1 : 1;
+            }
+        }
+
+        // Tells when the current mood is over, for finished work the joy about it
+        // Input: session, current time
+        // Output: time
+        private static DateTime RestStart(Session session, DateTime now)
+        {
+            bool isParty = session.Mood == Mood.Done && (session.StoppedAt ?? now) - session.StartedAt >= LongWork;
+
+            return session.Since + (isParty ? PartyTime : LongestStay(session.Mood));
+        }
+
+        // Tells whether an agent of a session is still at work
+        // Input: session, current time
+        // Output: boolean
+        private static bool HasRunningAgents(Session session, DateTime now)
+        {
+            return session.Agents.Values.Any(agent => agent.IsRunning && IsPresent(agent, now));
         }
 
         // Describes a session without its outdated news
@@ -320,16 +457,18 @@ namespace ClaudeMascot
         {
             TimeSpan time = (session.StoppedAt ?? now) - session.StartedAt;
             bool isParty = session.Mood == Mood.Done && time >= LongWork;
-            TimeSpan stay = isParty ? PartyTime : LongestStay(session.Mood);
-            Mood mood = now - session.Since <= stay ? session.Mood : Mood.Idle;
+            DateTime restStart = RestStart(session, now);
+            Mood mood = now <= restStart ? session.Mood : Mood.Idle;
             // The next question comes when the joy about the finished work is over.
-            DateTime newsSince = mood == Mood.Waiting ? session.WaitingSince : mood == Mood.Idle ? session.Since + stay : session.Since;
+            DateTime newsSince = mood == Mood.Waiting ? session.WaitingSince : mood == Mood.Idle ? restStart : session.Since;
 
             return new Status
             {
                 Mood = mood,
                 Question = QuestionOf(session, mood, now),
                 IsNew = now - newsSince <= NewsTime,
+                Leisure = LeisureOf(session, now),
+                Size = session.LeaveAt == null ? 1 : SizeBefore(session.LeaveAt.Value + ByeTime - now),
                 IsUrgent = mood == Mood.Waiting && now - session.WaitingSince >= Patience,
                 IsStuck = IsStuck(session, now),
                 IsParty = isParty && mood == Mood.Done,
@@ -577,7 +716,7 @@ namespace ClaudeMascot
         // Output: boolean
         private static bool IsBusy(Status status)
         {
-            return status.Mood != Mood.Idle || status.Agents.Count > 0 || status.Question != "";
+            return status.Mood != Mood.Idle || status.Agents.Count > 0 || status.Question != "" || status.Leisure != Leisure.None;
         }
 
         // Finds the first look that is not taken
@@ -612,7 +751,15 @@ namespace ClaudeMascot
             {
                 return 1;
             }
-            return (float)Math.Max(0.02, Math.Min(1, (LeaveTime - (now - agent.DoneAt.Value)).TotalSeconds / ShrinkSeconds));
+            return SizeBefore(LeaveTime - (now - agent.DoneAt.Value));
+        }
+
+        // Works out the size shortly before a mascot leaves
+        // Input: time left
+        // Output: 1 for full size
+        private static float SizeBefore(TimeSpan left)
+        {
+            return (float)Math.Max(0.02, Math.Min(1, left.TotalSeconds / ShrinkSeconds));
         }
 
         // Works out what an agent is busy with

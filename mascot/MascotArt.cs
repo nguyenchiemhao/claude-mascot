@@ -149,6 +149,11 @@ namespace ClaudeMascot
                     DrawFigure(graphics, stance);
                     DrawAlert(graphics, time);
                     break;
+                case Pose.Bye:
+                    stance.Eyes = Eyes.Happy;
+                    stance.LeftArm = -48 + Wave(time, 0.6) * 24;
+                    DrawFigure(graphics, stance);
+                    break;
                 case Pose.Beg:
                     stance.Lift = LiftOf(pose, time);
                     stance.LeftArm = -50 + Wave(time, 0.35) * 28;
@@ -813,6 +818,30 @@ namespace ClaudeMascot
             graphics.Restore(state);
         }
 
+        // Draws a speech balloon with three hopping dots beside the head
+        // Input: graphics with the area of a mascot, time
+        // Output: none
+        public static void DrawChat(Graphics graphics, double time)
+        {
+            GraphicsState state = Begin(graphics, Width / 2f);
+            PointF[] tail = { new PointF(2, 8), new PointF(14, 19), new PointF(12, 6) };
+
+            graphics.TranslateTransform(-40, -84 + Wave(time, 3) * 2);
+            using (Pen edge = new Pen(Ink, 2.5f))
+            using (Brush ink = new SolidBrush(Ink))
+            {
+                graphics.DrawPolygon(edge, tail);
+                graphics.FillEllipse(Brushes.White, -20, -13, 40, 25);
+                graphics.DrawEllipse(edge, -20, -13, 40, 25);
+                graphics.FillPolygon(Brushes.White, tail);
+                for (int i = 0; i < 3; i++)
+                {
+                    graphics.FillEllipse(ink, -12.5f + i * 9.5f, -3 - Math.Max(0, Wave(time - i * 0.15, 1)) * 4, 6, 6);
+                }
+            }
+            graphics.Restore(state);
+        }
+
         // Draws the shadow under a jump
         // Input: graphics, height of the jump
         // Output: none
@@ -983,7 +1012,8 @@ namespace ClaudeMascot
             float sip = Math.Max(0, Wave(time, 6) * 3 - 2);
             GraphicsState state;
 
-            stance.Look = Beret;
+            // A session keeps the hat that tells its project.
+            stance.Look = stance.Look < 0 ? Beret : stance.Look;
             stance.RightArm = 22 - sip * 30;
             stance.Eyes = sip > 0.2f ? Eyes.Closed : stance.Eyes;
             DrawFigure(graphics, stance);

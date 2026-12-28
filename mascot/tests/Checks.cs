@@ -53,6 +53,8 @@ namespace ClaudeMascot
             CheckQuestions();
             CheckCat();
             CheckBubbleJump();
+            CheckLeisure();
+            CheckChat();
             CheckSun();
             if (args.Length > 0)
             {
@@ -404,6 +406,105 @@ namespace ClaudeMascot
             Equal("not done while an agent works", "", Current(sessions, end.AddMinutes(4)).News);
         }
 
+        // Lets a session rest after its work and say goodbye
+        // Input: none
+        // Output: none
+        private static void CheckLeisure()
+        {
+            Sessions sessions = new Sessions();
+            Sessions restarted = new Sessions();
+            Habits habits = new Habits(new Random(3));
+
+            sessions.Apply(Create("Stop", "", "", "", "a", 1), Start);
+            Equal("joy comes first", Leisure.None, Current(sessions, Start.AddSeconds(5)).Leisure);
+            Equal("then a rest", Leisure.Rest, Current(sessions, Start.AddSeconds(7)).Leisure);
+            Equal("rests with coffee", Pose.Coffee, habits.Next(Current(sessions, Start.AddSeconds(8)), 8, 14));
+            Equal("says goodbye", Pose.Bye, habits.Next(Current(sessions, Start.AddSeconds(27)), 27, 14));
+            Equal("in full size", 1f, Current(sessions, Start.AddSeconds(27)).Size);
+            Equal("shrinks at the end", true, Current(sessions, Start.AddSeconds(28.8)).Size < 0.5);
+            Equal("is gone", "", Current(sessions, Start.AddSeconds(30)).Folder);
+            restarted.Restore(sessions.ToText(), (app, time) => true);
+            Equal("does not come back after a restart", "", Current(restarted, Start.AddSeconds(60)).Folder);
+
+            sessions = new Sessions();
+            sessions.Apply(Create("SubagentStart", "", "", "x", "b", 2), Start);
+            sessions.Apply(Create("Stop", "", "", "", "b", 3), Start);
+            Equal("no rest while an agent works", Leisure.None, Current(sessions, Start.AddSeconds(8)).Leisure);
+
+            sessions = new Sessions();
+            sessions.Apply(Ask("a", 1), Start);
+            sessions.Apply(Create("Stop", "", "", "", "a", 2), Start);
+            Equal("rests with a question, too", Leisure.Rest, Current(sessions, Start.AddSeconds(8)).Leisure);
+            Equal("a question keeps it here", Leisure.None, Current(sessions, Start.AddSeconds(27)).Leisure);
+            Equal("and stays readable", "Push it?", Current(sessions, Start.AddSeconds(40)).Question);
+            Equal("goodbye when it gives up", Leisure.Bye, Current(sessions, Start.AddMinutes(30).AddSeconds(1)).Leisure);
+            Equal("then it is gone", "", Current(sessions, Start.AddMinutes(30).AddSeconds(4)).Folder);
+
+            sessions = new Sessions();
+            sessions.Apply(Ask("a", 1), Start);
+            sessions.Apply(Create("Stop", "", "", "", "a", 2), Start);
+            Current(sessions, Start.AddSeconds(50));
+            sessions.Apply(Create("SessionEnd", "", "", "", "a", 3), Start.AddSeconds(60));
+            Equal("goodbye when its window closes", Leisure.Bye, Current(sessions, Start.AddSeconds(60)).Leisure);
+            Equal("and it does not return", "", Current(sessions, Start.AddMinutes(30).AddSeconds(1)).Folder);
+        }
+
+        // Lets sessions that rest together talk and leave together
+        // Input: none
+        // Output: none
+        private static void CheckChat()
+        {
+            Sessions sessions = new Sessions();
+            List<Status> shown;
+            List<Status> later;
+
+            sessions.Apply(Create("Stop", "", "", "", "a", 1), Start);
+            sessions.Apply(Create("Stop", "", "", "", "b", 2), Start.AddSeconds(10));
+            Equal("waits for company", Leisure.Rest, sessions.Visible(Start.AddSeconds(12), 5)[0].Leisure);
+            shown = sessions.Visible(Start.AddSeconds(17), 5);
+            Equal("they talk", "Chat Chat", LeisureOf(shown));
+            Equal("one at a time", 1, shown.Count(status => status.IsTalking));
+            Equal("face to face", "-1 1", string.Join(" ", shown.Select(status => status.Facing)));
+            later = sessions.Visible(Start.AddSeconds(19.5), 5);
+            Equal("then the other one", true, later[0].IsTalking != shown[0].IsTalking && later.Count(status => status.IsTalking) == 1);
+            Equal("no room for the other one", Leisure.Rest, sessions.Visible(Start.AddSeconds(20), 1)[0].Leisure);
+            Equal("they leave together", "Bye Bye", LeisureOf(sessions.Visible(Start.AddSeconds(30), 5)));
+            Equal("both are gone", "None", LeisureOf(sessions.Visible(Start.AddSeconds(33), 5)));
+
+            sessions.Apply(Create("Stop", "", "", "", "a", 3), Start.AddMinutes(1));
+            sessions.Apply(Ask("b", 4), Start.AddMinutes(1));
+            sessions.Apply(Create("Stop", "", "", "", "b", 5), Start.AddMinutes(1));
+            Equal("a question does not stop the talk", "Chat Chat", LeisureOf(sessions.Visible(Start.AddSeconds(67), 5)));
+            Equal("it waves to its friend", "Bye Bye", LeisureOf(sessions.Visible(Start.AddSeconds(80), 5)));
+            shown = sessions.Visible(Start.AddSeconds(81.8), 5);
+            Equal("only the friend leaves", true, shown[0].Size < 0.5 && shown[1].Size == 1);
+            Equal("the question stays", "Push it?", sessions.Visible(Start.AddSeconds(84), 5).Single().Question);
+
+            sessions.Apply(Create("Stop", "", "", "", "a", 6), Start.AddMinutes(2));
+            Equal("talks to the one that waits", "Chat Chat", LeisureOf(sessions.Visible(Start.AddSeconds(127), 5)));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "b", 7), Start.AddSeconds(128));
+            Equal("goes on resting alone", "Rest None", LeisureOf(sessions.Visible(Start.AddSeconds(129), 5)));
+        }
+
+        // Creates the next-step question of the desktop app
+        // Input: session, order
+        // Output: event
+        private static HookEvent Ask(string session, long order)
+        {
+            HookEvent hook = Create("PreToolUse", "mcp__ccd_turn__wrap_up", "", "", session, order);
+
+            hook.Question = "Push it?";
+            return hook;
+        }
+
+        // Names what the sessions do in their free time
+        // Input: statuses
+        // Output: text
+        private static string LeisureOf(List<Status> shown)
+        {
+            return string.Join(" ", shown.Select(status => status.Leisure));
+        }
+
         // Lets the text jump with the mascot, but never out of the picture
         // Input: none
         // Output: none
@@ -693,7 +794,8 @@ namespace ClaudeMascot
             Equal("waiting beats all", Mood.Waiting, Current(sessions, Start).Mood);
             Equal("one mascot each", 3, sessions.Visible(Start, 5).Count);
             Equal("places do not jump", Mood.Working, sessions.Visible(Start, 5)[0].Mood);
-            Equal("finished one leaves", 2, sessions.Visible(Start.AddSeconds(10), 5).Count);
+            Equal("finished one stays for a rest", 3, sessions.Visible(Start.AddSeconds(10), 5).Count);
+            Equal("finished one leaves", 2, sessions.Visible(Start.AddSeconds(30), 5).Count);
             Equal("crowd keeps the important ones", Mood.Done, sessions.Visible(Start, 2)[0].Mood);
             Equal("one rests when all are gone", 1, sessions.Visible(Start.AddHours(13), 5).Count);
         }
@@ -1037,6 +1139,7 @@ namespace ClaudeMascot
                     graphics.TranslateTransform(280, 0);
                     MascotArt.Draw(graphics, i == 4 ? Pose.Fish : Pose.Sit, 1.2, PointF.Empty, -1);
                     MascotArt.DrawQuestionMark(graphics, 1.2);
+                    MascotArt.DrawChat(graphics, i * 0.3);
                 }
                 graphics.ResetTransform();
                 graphics.TranslateTransform(sheet.Width - 200, 3 * MascotArt.Height + 2 * SkySheetHeight);

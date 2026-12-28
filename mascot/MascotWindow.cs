@@ -411,6 +411,7 @@ namespace ClaudeMascot
             Pose pose;
             // Two that clap hands must move together.
             double time = status.Clap != 0 ? seconds : seconds + x * 0.01;
+            float size = status.Leisure == Leisure.Bye ? status.Size : 1;
 
             status.IsUrgent &= !IsFocusOn;
             pose = habits.Next(status, seconds, DateTime.Now.Hour);
@@ -419,7 +420,14 @@ namespace ClaudeMascot
             graphics.ResetTransform();
             graphics.ScaleTransform(scale, scale);
             graphics.TranslateTransform(x, 0);
-            MascotArt.Draw(graphics, pose, time, LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear);
+            graphics.TranslateTransform(MascotArt.Width / 2f, MascotArt.Height);
+            graphics.ScaleTransform(size, size);
+            graphics.TranslateTransform(-MascotArt.Width / 2f, -MascotArt.Height);
+            MascotArt.Draw(graphics, pose, time, status.Facing != 0 ? new PointF(status.Facing, 0) : LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear);
+            if (status.IsTalking)
+            {
+                MascotArt.DrawChat(graphics, seconds);
+            }
             if (status.IsParty && !IsFocusOn)
             {
                 MascotArt.DrawConfetti(graphics, seconds);
@@ -428,7 +436,9 @@ namespace ClaudeMascot
             {
                 MascotArt.DrawQuestionMark(graphics, seconds);
             }
-            graphics.TranslateTransform(MascotArt.Width - AgentsOverlap, 0);
+            graphics.ResetTransform();
+            graphics.ScaleTransform(scale, scale);
+            graphics.TranslateTransform(x + MascotArt.Width - AgentsOverlap, 0);
             MascotArt.DrawAgents(graphics, status.Agents, seconds);
             return pose == Pose.Sleep && status.Agents.Count == 0;
         }
