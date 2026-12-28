@@ -19,7 +19,7 @@ namespace ClaudeMascot
         {
             IntPtr mascot = Native.FindWindow(null, MascotWindow.WindowTitle);
             HookEvent hook;
-            string project = Environment.GetEnvironmentVariable("CLAUDE_PROJECT_DIR");
+            string project = ReadVariable("CLAUDE_PROJECT_DIR");
 
             if (mascot == IntPtr.Zero)
             {
@@ -34,10 +34,12 @@ namespace ClaudeMascot
                 if (hook != null)
                 {
                     hook.App = AppWindow.FindOwner();
+                    hook.Host = ReadVariable("CLAUDE_CODE_ENTRYPOINT");
+                    hook.HostSession = ReadVariable("CLAUDE_CODE_HOST_SESSION_ID");
                     // The current folder changes with every cd, the project does not.
-                    if (!string.IsNullOrEmpty(project))
+                    if (project != "")
                     {
-                        hook.Folder = HookEvent.LastPart(project).Replace('\t', ' ');
+                        hook.Folder = HookEvent.LastPart(project);
                     }
                     Send(mascot, hook.ToText());
                 }
@@ -46,6 +48,14 @@ namespace ClaudeMascot
             {
                 Log.Write(error.ToString());
             }
+        }
+
+        // Reads what Claude Code tells its hooks beside the JSON
+        // Input: name of the environment variable
+        // Output: value without tabs, empty when missing
+        private static string ReadVariable(string name)
+        {
+            return (Environment.GetEnvironmentVariable(name) ?? "").Replace('\t', ' ');
         }
 
         // Sends text to another process

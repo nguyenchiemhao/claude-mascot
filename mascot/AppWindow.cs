@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -74,31 +75,46 @@ namespace ClaudeMascot
             }
         }
 
-        // Brings the window of a session to the front
-        // Input: process id, folder of the session
-        // Output: false when there is no window
-        public static bool Show(int process, string folder)
+        // Shows a session: first its window, then the session inside it
+        // Input: status of the session
+        // Output: false when there is nothing to show
+        public static bool Open(Status status)
         {
-            IntPtr best = IntPtr.Zero;
+            bool isRight;
+            bool isShown = Show(status.App, status.Folder, out isRight);
 
-            // The list starts with the window used last. An editor can have one
-            // window per folder, and then its title tells them apart.
-            foreach (KeyValuePair<IntPtr, int> window in ListWindows())
+            // An editor opens the link in the window in front, so in a wrong window
+            // it would start a second copy of the session.
+            if (status.Link == "" || (status.Link.StartsWith(SessionLink.EditorLink, StringComparison.Ordinal) && !isRight))
             {
-                if (window.Value != process)
+                return isShown;
+            }
+            try
+            {
+                using (Process.Start(status.Link))
                 {
-                    continue;
-                }
-                if (folder != "" && TitleOf(window.Key).IndexOf(folder, StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    best = window.Key;
-                    break;
-                }
-                if (best == IntPtr.Zero)
-                {
-                    best = window.Key;
+                    return true;
                 }
             }
+            catch (Win32Exception error)
+            {
+                Log.Write(error.ToString());
+                return isShown;
+            }
+        }
+
+        // Brings the window of a session to the front
+        // Input: process id, folder of the session
+        // Output: false when there is no window, and whether it is surely the right one
+        private static bool Show(int process, string folder, out bool isRight)
+        {
+            // The list starts with the window used last. An editor can have one
+            // window per folder, and then its title tells them apart.
+            List<IntPtr> windows = ListWindows().Where(window => window.Value == process).Select(window => window.Key).ToList();
+            List<IntPtr> named = windows.Where(window => folder != "" && TitleOf(window).IndexOf(folder, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            IntPtr best = named.Concat(windows).FirstOrDefault();
+
+            isRight = named.Count == 1 || windows.Count == 1;
             if (best == IntPtr.Zero)
             {
                 return false;
@@ -107,7 +123,8 @@ namespace ClaudeMascot
             {
                 Native.ShowWindow(best, Native.SW_RESTORE);
             }
-            return Native.SetForegroundWindow(best);
+            isRight &= Native.SetForegroundWindow(best);
+            return true;
         }
 
         // Lists the visible windows with a title, front to back

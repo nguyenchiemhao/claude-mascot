@@ -54,6 +54,9 @@ namespace ClaudeMascot
         // Process whose window shows the session, 0 when unknown
         public int App = 0;
 
+        // Link that opens the session in its app, empty when there is none
+        public string Link = "";
+
         // True when Claude has waited for the user for a long time
         public bool IsUrgent = false;
 
@@ -90,6 +93,7 @@ namespace ClaudeMascot
             public DateTime StartedAt;
             public DateTime? StoppedAt;
             public int App;
+            public string Link = "";
             public DateTime LastNews;
             public long Order;
             public int Number;
@@ -208,6 +212,7 @@ namespace ClaudeMascot
             session.Folder = hook.Folder;
             session.Look = HatOf(hook.Folder);
             session.App = hook.App;
+            session.Link = SessionLink.For(hook.Host, hook.HostSession, hook.Session);
             FollowAgents(session, hook, now);
             FollowTools(session, hook, now);
             // Hooks run side by side, so an older event can arrive last.
@@ -280,6 +285,7 @@ namespace ClaudeMascot
                 Folder = session.Folder,
                 Look = session.Look,
                 App = session.App,
+                Link = session.Link,
                 Time = (session.StoppedAt ?? now) - session.StartedAt,
                 Agents = session.Agents.Values
                     .Where(agent => IsPresent(agent, now))

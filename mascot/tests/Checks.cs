@@ -41,6 +41,7 @@ namespace ClaudeMascot
             CheckRestart();
             CheckList();
             CheckFocus();
+            CheckLinks();
             if (args.Length > 0)
             {
                 DrawSheet(args[0]);
@@ -278,6 +279,28 @@ namespace ClaudeMascot
             list = sessions.List(Start.AddSeconds(60), (app, since) => true);
             Equal("list", "Waiting Working Idle", string.Join(" ", list.Select(status => status.Mood)));
             Equal("closed windows are not listed", 0, sessions.List(Start.AddSeconds(60), (app, since) => false).Count);
+        }
+
+        // Builds the link that opens exactly one session, from trusted parts only
+        // Input: none
+        // Output: none
+        private static void CheckLinks()
+        {
+            const string id = "c4a80bbd-de79-44bd-98c6-b631873fcb79";
+            Sessions sessions = new Sessions();
+            HookEvent hook = Create("UserPromptSubmit", "", "", "", id, 1);
+
+            Equal("desktop app", "claude://code/continue?session=local_" + id, SessionLink.For("claude-desktop", "local_" + id, id));
+            Equal("editor", "vscode://anthropic.claude-code/open?session=" + id, SessionLink.For("claude-vscode", "", id));
+            Equal("terminal", "", SessionLink.For("cli", "", id));
+            Equal("desktop without its own id", "", SessionLink.For("claude-desktop", "", id));
+            Equal("no other parameters", "", SessionLink.For("claude-desktop", "local_a&x=1", id));
+            Equal("no line break", "", SessionLink.For("claude-desktop", "local_a\n", id));
+            Equal("no other parameters in the editor", "", SessionLink.For("claude-vscode", "", id + "&prompt=x"));
+            hook.Host = "claude-desktop";
+            hook.HostSession = "local_" + id;
+            sessions.Apply(HookEvent.FromText(hook.ToText()), Start);
+            Equal("link of a session", SessionLink.For(hook.Host, hook.HostSession, id), Current(sessions, Start).Link);
         }
 
         // Works out until when the focus mode lasts

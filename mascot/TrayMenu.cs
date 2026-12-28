@@ -67,7 +67,7 @@ namespace ClaudeMascot
 
                 // A single & would underline the next letter.
                 item = new ToolStripMenuItem(Describe(status).Replace("&", "&&"));
-                item.Click += delegate { AppWindow.Show(status.App, status.Folder); };
+                item.Click += delegate { AppWindow.Open(status); };
                 menu.Items.Insert(i, item);
             }
         }

@@ -167,8 +167,8 @@ namespace ClaudeMascot
             }
         }
 
-        // Ends a drag. A click on a session that waits for the user opens its
-        // window; any other click is greeted.
+        // Ends a drag. A click on a mascot or its agents opens their session; the
+        // idle mascot only greets.
         // Input: event
         // Output: none
         protected override void OnMouseUp(MouseEventArgs e)
@@ -191,7 +191,7 @@ namespace ClaudeMascot
             else
             {
                 status = FindUnderMouse(out agent, out middle);
-                if (status != null && status.Mood == Mood.Waiting && AppWindow.Show(status.App, status.Folder))
+                if (status != null && AppWindow.Open(status))
                 {
                     return;
                 }

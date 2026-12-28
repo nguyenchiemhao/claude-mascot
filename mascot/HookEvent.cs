@@ -9,7 +9,7 @@ namespace ClaudeMascot
     // Prompts, commands and results are left out on purpose.
     internal class HookEvent
     {
-        private const int FieldCount = 9;
+        private const int FieldCount = 11;
 
         public string Name = "";
         public string Session = "";
@@ -18,6 +18,10 @@ namespace ClaudeMascot
         public string Agent = "";
         public string Folder = "";
         public string AgentType = "";
+
+        // Kind of app that runs the session, and its own id for the session
+        public string Host = "";
+        public string HostSession = "";
         public int App;
         public long Order;
 
@@ -84,6 +88,8 @@ namespace ClaudeMascot
                 Folder = parts[6],
                 AgentType = parts[7],
                 App = app,
+                Host = parts[9],
+                HostSession = parts[10],
             };
         }
 
@@ -92,7 +98,7 @@ namespace ClaudeMascot
         // Output: text
         public string ToText()
         {
-            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture));
+            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession);
         }
 
         // Reads one text field

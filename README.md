@@ -30,16 +30,20 @@ doing on this PC.
 - Rest the mouse on a mascot to see the folder, the number of agents and how long
   the turn has taken. On a small one it shows the kind of agent and its time.
 - A rest lasts 60 to 100 seconds, then comes another one. A click ends it sooner.
-- When it waves because Claude needs you, a click opens the window of that
-  session: the desktop app, an editor or a terminal. Any other click gets a "Hi!". Drag it along the taskbar.
+- Click a mascot, or one of its agents, to open its session: the desktop app and
+  VS Code show the session itself, a terminal only comes to the front. The idle
+  mascot says "Hi!". Drag it along the taskbar.
+- In VS Code the session opens only if the folder name in the window title, or a
+  single open window, tells which window is right. Otherwise only a window is shown.
+  The first time, VS Code may ask whether the extension may open the link.
 - A soft sound plays when Claude starts to wait for you, but not while the
   mascots are hidden.
 - The tray menu shows the turns of the day and how long Claude worked and waited
   for you. Sessions that run side by side are added up.
 - After you allow a command, Claude Code reports nothing until it ends. Until then
   the mascot goes on waving, and that time counts as waiting.
-- The tray menu lists the open sessions, those that need you first. A click shows
-  the window of a session.
+- The tray menu lists the open sessions, those that need you first. A click opens
+  the session.
 - Sessions and their times survive a restart of the mascot.
 - Right-click the tray icon to change:
   - Focus: no sound and no jumping for 30 minutes, 1 hour or until 18:00 (after
@@ -129,7 +133,7 @@ Claude Code.
 Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the event,
 session, tool, agent and folder name, and nothing leaves the PC. Prompts and
 results are not kept. Only these are saved: the open sessions
-(id, folder, tool names, times), the hats of your projects, the totals of the day,
+(id, link, folder, tool names, times), the hats of your projects, the totals of the day,
 your settings and the place on the taskbar. They are in `%LOCALAPPDATA%\ClaudeMascot`. Without a running mascot it ends at once.
 
 ### Uninstall
