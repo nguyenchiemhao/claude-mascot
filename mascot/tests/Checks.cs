@@ -45,6 +45,7 @@ namespace ClaudeMascot
             CheckLinks();
             CheckHandback();
             CheckSky();
+            CheckCloudOverSun();
             if (args.Length > 0)
             {
                 DrawSheet(args[0]);
@@ -320,6 +321,39 @@ namespace ClaudeMascot
             Equal("leaves after the handback", 0, Current(sessions, Start.AddSeconds(12)).Agents.Count);
             sessions.Apply(Create("PreToolUse", "Read", "", "a", "s", 3), Start.AddSeconds(20));
             Equal("comes back for a new message", Work.Search, Current(sessions, Start.AddSeconds(20)).Agents[0].Work);
+        }
+
+        // Rain leaves a quarter of the sun to be seen, all day long
+        // Input: none
+        // Output: none
+        private static void CheckCloudOverSun()
+        {
+            for (int hour = 6; hour < 18; hour++)
+            {
+                float visible = (float)CountSun(Weather.Rain, hour, hour * 7) / CountSun(Weather.Clear, hour, hour * 7);
+
+                Equal("a quarter of the sun at " + hour + " (" + visible + ")", true, visible > 0.17f && visible < 0.33f);
+            }
+        }
+
+        // Counts the pixels of the sun that can be seen
+        // Input: weather, hour, time in seconds
+        // Output: number of pixels
+        private static int CountSun(Weather weather, int hour, double time)
+        {
+            int count = 0;
+            int sun = Color.FromArgb(255, 196, 40).ToArgb();
+
+            using (Bitmap picture = new Bitmap(400, 100))
+            using (Graphics graphics = Graphics.FromImage(picture))
+            {
+                SkyArt.Draw(graphics, 400, 270, new Sky { Time = new DateTime(2026, 7, 1, hour, 0, 0), Weather = weather, Season = Season.Summer }, time);
+                for (int i = 0; i < 400 * 100; i++)
+                {
+                    count += picture.GetPixel(i % 400, i / 400).ToArgb() == sun ? 1 : 0;
+                }
+            }
+            return count;
         }
 
         // Works out season, holiday and weather

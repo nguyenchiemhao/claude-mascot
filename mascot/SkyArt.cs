@@ -9,8 +9,9 @@ namespace ClaudeMascot
     internal static class SkyArt
     {
         // Room above the mascots
-        public const int Height = 90;
+        public const int Height = 66;
         private const float WireTop = 58;
+        private static readonly Color DarkCloud = Color.FromArgb(150, 160, 178);
         private static readonly Color Ink = Color.FromArgb(38, 30, 28);
         private static readonly Color Gold = Color.FromArgb(255, 200, 40);
         private static readonly Color Red = Color.FromArgb(214, 40, 57);
@@ -22,25 +23,34 @@ namespace ClaudeMascot
         public static void Draw(Graphics graphics, float width, float height, Sky sky, double time)
         {
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            DrawSunOrMoon(graphics, width, sky, time);
-            DrawWeather(graphics, width, height, sky, time);
-            DrawSeason(graphics, width, height, sky, time);
-            DrawHoliday(graphics, width, height, sky.Holiday, time);
-        }
-
-        // Draws the sun by day, the moon and stars by night, on their way from left to right
-        // Input: graphics, width, sky, time
-        // Output: none
-        private static void DrawSunOrMoon(Graphics graphics, float width, Sky sky, double time)
-        {
-            float x = 28 + sky.Progress * (width - 56);
-            float y = 44 - (float)Math.Sin(sky.Progress * Math.PI) * 18;
-            GraphicsState state = graphics.Save();
-
             if (!sky.IsDay)
             {
                 DrawStars(graphics, width, time);
             }
+            // Dark clouds pass behind the sun, so that they never hide all of it.
+            if (sky.IsRainy)
+            {
+                DrawWeather(graphics, width, height, sky, time);
+            }
+            DrawSunOrMoon(graphics, width, sky, time);
+            if (!sky.IsRainy)
+            {
+                DrawWeather(graphics, width, height, sky, time);
+            }
+            DrawSeason(graphics, width, height, sky, time);
+            DrawHoliday(graphics, width, height, sky.Holiday, time);
+        }
+
+        // Draws the sun by day and the moon by night on their way from left to right,
+        // with a cloud that covers three quarters of them when it rains
+        // Input: graphics, width, sky, time
+        // Output: none
+        private static void DrawSunOrMoon(Graphics graphics, float width, Sky sky, double time)
+        {
+            float x = 28 + sky.Progress * (width - 76);
+            float y = 44 - (float)Math.Sin(sky.Progress * Math.PI) * 18;
+            GraphicsState state = graphics.Save();
+
             graphics.TranslateTransform(x, y);
             using (Pen line = new Pen(Ink, 2.5f))
             using (Brush sun = new SolidBrush(Color.FromArgb(255, 196, 40)))
@@ -76,6 +86,10 @@ namespace ClaudeMascot
                 }
             }
             graphics.Restore(state);
+            if (sky.IsRainy)
+            {
+                DrawCloud(graphics, x + 14, y + 16, 1, DarkCloud);
+            }
         }
 
         // Draws twinkling stars
@@ -96,7 +110,7 @@ namespace ClaudeMascot
         // Output: none
         private static void DrawWeather(Graphics graphics, float width, float height, Sky sky, double time)
         {
-            bool isDark = sky.Weather == Weather.Rain || sky.Weather == Weather.Storm;
+            int clouds = sky.IsRainy ? 6 : 3;
 
             if (sky.Weather == Weather.Clear)
             {
@@ -107,7 +121,7 @@ namespace ClaudeMascot
                 DrawFog(graphics, width, height, time);
                 return;
             }
-            if (isDark)
+            if (sky.IsRainy)
             {
                 DrawRain(graphics, width, height, time);
             }
@@ -119,11 +133,12 @@ namespace ClaudeMascot
             {
                 DrawLightning(graphics, width * Spread((int)(time / 4)));
             }
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < clouds; i++)
             {
+                int row = (i + i / 3) % 3;
                 float x = (float)((Spread(i) * width + time * (4 + i)) % (width + 90)) - 45;
 
-                DrawCloud(graphics, x, 32 + i * 9, 0.8f + i * 0.12f, isDark ? Color.FromArgb(150, 160, 178) : Color.White);
+                DrawCloud(graphics, x, 32 + row * 9, 0.8f + row * 0.12f, sky.IsRainy ? DarkCloud : Color.White);
             }
         }
 

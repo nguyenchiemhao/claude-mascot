@@ -142,6 +142,12 @@ namespace ClaudeMascot
             get { return Time.Hour >= Sunrise && Time.Hour < Sunset; }
         }
 
+        // Tells whether dark clouds hang in the sky
+        public bool IsRainy
+        {
+            get { return Weather == Weather.Rain || Weather == Weather.Storm; }
+        }
+
         // Way of the sun or the moon over the sky, 0 to 1
         public float Progress
         {
