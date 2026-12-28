@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Reflection;
 
-namespace FishDesk
+namespace ClaudeMascot
 {
     // Writes problems to a text file in the user's local app data folder.
     internal static class Log

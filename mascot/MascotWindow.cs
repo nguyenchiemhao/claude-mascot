@@ -8,7 +8,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using FishDesk;
 
 namespace ClaudeMascot
 {
@@ -68,7 +67,7 @@ namespace ClaudeMascot
             {
                 CreateParams parameters = base.CreateParams;
 
-                parameters.ExStyle |= Native.WS_EX_LAYERED | MascotNative.WS_EX_TOPMOST | MascotNative.WS_EX_TOOLWINDOW | MascotNative.WS_EX_NOACTIVATE;
+                parameters.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE;
                 return parameters;
             }
         }
@@ -96,15 +95,15 @@ namespace ClaudeMascot
         // Output: none
         protected override void WndProc(ref Message message)
         {
-            if (message.Msg == MascotNative.WM_COPYDATA)
+            if (message.Msg == Native.WM_COPYDATA)
             {
-                Receive((MascotNative.CopyData)message.GetLParam(typeof(MascotNative.CopyData)));
+                Receive((Native.CopyData)message.GetLParam(typeof(Native.CopyData)));
                 message.Result = new IntPtr(1);
                 return;
             }
-            if (message.Msg == MascotNative.WM_MOUSEACTIVATE)
+            if (message.Msg == Native.WM_MOUSEACTIVATE)
             {
-                message.Result = new IntPtr(MascotNative.MA_NOACTIVATE);
+                message.Result = new IntPtr(Native.MA_NOACTIVATE);
                 return;
             }
             base.WndProc(ref message);
@@ -182,7 +181,7 @@ namespace ClaudeMascot
         // Applies an event sent by the hook
         // Input: message data
         // Output: none
-        private void Receive(MascotNative.CopyData data)
+        private void Receive(Native.CopyData data)
         {
             HookEvent hook = null;
 
@@ -235,7 +234,7 @@ namespace ClaudeMascot
                     graphics.ScaleTransform(scale, scale);
                     DrawText(graphics, shown, position, scale, width);
                 }
-                MascotNative.Present(Handle, picture, position);
+                Native.Present(Handle, picture, position);
             }
             timer.Interval = isAsleep && shown.Count == 1 ? AsleepFrameMs : AwakeFrameMs;
         }
@@ -245,7 +244,7 @@ namespace ClaudeMascot
         // Output: true when it sleeps
         private bool DrawSession(Graphics graphics, Status status, PointF corner, float x, float scale, double seconds)
         {
-            Pose pose = habits.Next(status.Mood, seconds);
+            Pose pose = habits.Next(status, seconds);
 
             graphics.ResetTransform();
             graphics.ScaleTransform(scale, scale);
@@ -308,7 +307,7 @@ namespace ClaudeMascot
         // Output: 1 for 100%
         private float GetScale()
         {
-            return MascotNative.GetDpiForWindow(Handle) / 96f;
+            return Native.GetDpiForWindow(Handle) / 96f;
         }
 
         // Reads the place from the last run

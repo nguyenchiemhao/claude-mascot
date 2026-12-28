@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
-using FishDesk;
 
 namespace ClaudeMascot
 {
@@ -48,13 +47,13 @@ namespace ClaudeMascot
         private static void Send(IntPtr window, string text)
         {
             IntPtr result;
-            MascotNative.CopyData data = new MascotNative.CopyData { Size = text.Length * sizeof(char), Data = Marshal.StringToHGlobalUni(text) };
+            Native.CopyData data = new Native.CopyData { Size = text.Length * sizeof(char), Data = Marshal.StringToHGlobalUni(text) };
             IntPtr message = Marshal.AllocHGlobal(Marshal.SizeOf(data));
 
             try
             {
                 Marshal.StructureToPtr(data, message, false);
-                Native.SendMessageTimeout(window, MascotNative.WM_COPYDATA, IntPtr.Zero, message, Native.SMTO_NORMAL, TimeoutMs, out result);
+                Native.SendMessageTimeout(window, Native.WM_COPYDATA, IntPtr.Zero, message, Native.SMTO_NORMAL, TimeoutMs, out result);
             }
             finally
             {

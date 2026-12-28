@@ -2,9 +2,9 @@ using System.Reflection;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace FishDesk
+namespace ClaudeMascot
 {
-    // Tray menu with the "Start with Windows" switch, for any app in this repo.
+    // Tray menu with the "Start with Windows" switch.
     internal static class AutoStart
     {
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

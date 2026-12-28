@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Linq;
@@ -27,6 +28,7 @@ namespace ClaudeMascot
             CheckSeveralSessions();
             CheckMessage();
             CheckHabits();
+            CheckDirecting();
             if (args.Length > 0)
             {
                 DrawSheet(args[0]);
@@ -255,37 +257,59 @@ namespace ClaudeMascot
             Equal("damaged text", null, HookEvent.FromText("x\ty"));
         }
 
-        // Naps when nothing happens and wakes when touched
+        // Rests in many ways when nothing happens and wakes when touched
         // Input: none
         // Output: none
         private static void CheckHabits()
         {
+            Pose[] rests = { Pose.Coffee, Pose.Beach, Pose.Sleep, Pose.Music, Pose.Fish };
             Habits habits = new Habits(new Random(3));
-            bool hasScuttled = false;
-            bool hasStretched = false;
-            Pose pose = Pose.Sit;
+            Status idle = new Status();
+            List<Pose> seen = new List<Pose>();
+            Pose pose;
 
-            for (double t = 0; t < 290; t += 0.05)
+            Equal("starts sitting", Pose.Sit, habits.Next(idle, 0));
+            for (double t = 0; t < 1800; t += 0.5)
             {
-                pose = habits.Next(Mood.Idle, t);
-                hasScuttled |= pose == Pose.Scuttle;
-                hasStretched |= pose == Pose.Stretch;
-                if (pose == Pose.Sleep)
+                pose = habits.Next(idle, t);
+                if (rests.Contains(pose) && (seen.Count == 0 || seen.Last() != pose))
                 {
-                    Equal("no nap yet", "awake", "asleep at " + t);
-                    break;
+                    seen.Add(pose);
                 }
             }
-            Equal("scuttles", true, hasScuttled);
-            Equal("stretches", true, hasStretched);
-            Equal("naps", Pose.Sleep, habits.Next(Mood.Idle, 330));
-            habits.Touch(331);
-            Equal("wakes with a stretch", Pose.Stretch, habits.Next(Mood.Idle, 331.1));
-            Equal("types", Pose.Type, habits.Next(Mood.Working, 340));
-            Equal("waves", Pose.Wave, habits.Next(Mood.Waiting, 341));
-            Equal("jumps", Pose.Jump, habits.Next(Mood.Done, 342));
-            Equal("shakes", Pose.Shake, habits.Next(Mood.Failed, 343));
-            Equal("work keeps it awake", Pose.Sit, habits.Next(Mood.Idle, 344));
+            Equal("rests in every way", rests.Length, seen.Distinct().Count());
+            Equal("does not hurry", true, seen.Count <= 1800 / 60);
+            Equal("does not rest too long", true, seen.Count >= 1800 / 110);
+            Equal("rests at the end", true, rests.Contains(habits.Next(idle, 1800)) || habits.Next(idle, 1805) != Pose.Sit);
+            habits.Next(idle, 1900);
+            while (!rests.Contains(habits.Next(idle, 1905)))
+            {
+                habits = new Habits(new Random(4));
+                habits.Next(idle, 1890);
+            }
+            habits.Touch(1906);
+            Equal("wakes with a stretch", Pose.Stretch, habits.Next(idle, 1906.1));
+            Equal("types", Pose.Type, habits.Next(new Status { Mood = Mood.Working }, 2000));
+            Equal("waves", Pose.Wave, habits.Next(new Status { Mood = Mood.Waiting }, 2001));
+            Equal("jumps", Pose.Jump, habits.Next(new Status { Mood = Mood.Done }, 2002));
+            Equal("shakes", Pose.Shake, habits.Next(new Status { Mood = Mood.Failed }, 2003));
+            Equal("sits a moment after work", Pose.Sit, habits.Next(idle, 2004));
+        }
+
+        // Directs its agents while they work
+        // Input: none
+        // Output: none
+        private static void CheckDirecting()
+        {
+            Habits habits = new Habits(new Random(3));
+            List<AgentStatus> working = new List<AgentStatus> { new AgentStatus { Work = Work.Type } };
+            List<AgentStatus> leaving = new List<AgentStatus> { new AgentStatus { Work = Work.Rest } };
+
+            Equal("directs while it works", Pose.Direct, habits.Next(new Status { Mood = Mood.Working, Agents = working }, 1));
+            Equal("directs after its own answer", Pose.Direct, habits.Next(new Status { Agents = working }, 500));
+            Equal("a question comes first", Pose.Wave, habits.Next(new Status { Mood = Mood.Waiting, Agents = working }, 501));
+            Equal("waits for the goodbyes", Pose.Sit, habits.Next(new Status { Agents = leaving }, 900));
+            Equal("types when agents have left", Pose.Type, habits.Next(new Status { Mood = Mood.Working, Agents = leaving }, 901));
         }
 
         // Draws every pose at two moments
@@ -295,18 +319,18 @@ namespace ClaudeMascot
         {
             Pose[] poses = (Pose[])Enum.GetValues(typeof(Pose));
 
-            using (Bitmap sheet = new Bitmap(poses.Length * MascotArt.Width + 300, 2 * MascotArt.Height))
+            using (Bitmap sheet = new Bitmap(poses.Length * 2 * MascotArt.Width + 300, 2 * MascotArt.Height))
             using (Graphics graphics = Graphics.FromImage(sheet))
             {
                 graphics.Clear(Color.SteelBlue);
                 for (int i = 0; i < poses.Length * 2; i++)
                 {
                     graphics.ResetTransform();
-                    graphics.TranslateTransform(i / 2 * MascotArt.Width, i % 2 * MascotArt.Height);
-                    MascotArt.Draw(graphics, poses[i / 2], i % 2 == 0 ? 1.2 : 1.45, new PointF(-1, -0.5f), i % 6 - 1);
+                    graphics.TranslateTransform((i / 2 * 2 + 1) * MascotArt.Width, i % 2 * MascotArt.Height);
+                    MascotArt.Draw(graphics, poses[i / 2], i % 2 == 0 ? 1.2 : 1.45, new PointF(-1, -0.5f), poses[i / 2] <= Pose.Shake || poses[i / 2] == Pose.Direct ? i % 6 - 1 : -1);
                 }
                 graphics.ResetTransform();
-                graphics.TranslateTransform(poses.Length * MascotArt.Width, 0);
+                graphics.TranslateTransform(poses.Length * 2 * MascotArt.Width, 0);
                 MascotArt.DrawAgents(graphics, Enumerable.Range(0, 6).Select(i => new AgentStatus { Look = i, Work = (Work)i }).ToList(), 1.2);
                 graphics.TranslateTransform(0, MascotArt.Height);
                 MascotArt.DrawAgents(graphics, Enumerable.Range(3, 3).Select(i => new AgentStatus { Look = i, Work = (Work)i }).ToList(), 1.7);

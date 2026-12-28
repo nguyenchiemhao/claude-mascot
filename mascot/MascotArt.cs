@@ -17,6 +17,10 @@ namespace ClaudeMascot
         public const float Zoom = 0.5f;
         private const int MostAgentsDrawn = 4;
         private const int AgentLooks = 6;
+        private const int Headphones = 3;
+        private const int Beret = 11;
+        private const int Nightcap = 12;
+        private const int StrawHat = 13;
         private const float AgentScale = 0.62f;
         private const float AgentWidth = 68;
         private const float Ground = Height - 2;
@@ -28,7 +32,8 @@ namespace ClaudeMascot
         private static readonly Color SkinDark = Color.FromArgb(184, 92, 62);
         private static readonly Color Ink = Color.FromArgb(38, 30, 28);
 
-        // One colour for each thing to wear: 6 for agents, then 5 for sessions
+        // One colour for each thing to wear: 6 for agents, 5 for
+        // sessions, then those for free time
         private static readonly Color[] OutfitColors =
         {
             Color.FromArgb(255, 205, 40),
@@ -42,6 +47,9 @@ namespace ClaudeMascot
             Color.FromArgb(214, 40, 57),
             Color.White,
             Color.FromArgb(40, 130, 150),
+            Color.FromArgb(120, 78, 56),
+            Color.FromArgb(70, 100, 190),
+            Color.FromArgb(235, 200, 120),
         };
 
         private enum Eyes
@@ -50,6 +58,7 @@ namespace ClaudeMascot
             Closed,
             Happy,
             Crossed,
+            Shades,
         }
 
         // How the figure stands in one frame
@@ -83,8 +92,32 @@ namespace ClaudeMascot
                     stance.HasLegs = false;
                     stance.Squash = 0.86f + Wave(time, 4) * 0.025f;
                     stance.LeftArm = stance.RightArm = 12;
+                    stance.Look = Nightcap;
                     DrawFigure(graphics, stance);
-                    DrawSnore(graphics, time);
+                    DrawBlanket(graphics, Wave(time, 4));
+                    DrawRising(graphics, "z", time);
+                    break;
+                case Pose.Direct:
+                    DrawDirecting(graphics, stance, time);
+                    break;
+                case Pose.Coffee:
+                    DrawCoffeeBreak(graphics, stance, time);
+                    break;
+                case Pose.Beach:
+                    DrawBeach(graphics, stance, time);
+                    break;
+                case Pose.Music:
+                    stance.Look = Headphones;
+                    stance.Eyes = Eyes.Happy;
+                    stance.X = Wave(time, 1.6) * 5;
+                    stance.Lift = Math.Abs(Wave(time, 1.6)) * 4;
+                    stance.LeftArm = Wave(time, 0.8) * 22;
+                    stance.RightArm = -stance.LeftArm;
+                    DrawFigure(graphics, stance);
+                    DrawRising(graphics, "\u266A", time);
+                    break;
+                case Pose.Fish:
+                    DrawFishing(graphics, stance, time);
                     break;
                 case Pose.Type:
                     stance.Gaze = new PointF(Wave(time, 2.6) * 0.6f, 1);
@@ -215,7 +248,7 @@ namespace ClaudeMascot
                     DrawNote(graphics, time);
                     break;
                 case Work.Rest:
-                    DrawTea(graphics, time);
+                    DrawCup(graphics, time, Color.White);
                     break;
                 case Work.Bye:
                     break;
@@ -312,6 +345,25 @@ namespace ClaudeMascot
                         graphics.FillRectangle(fill, -24, -22, 48, 24);
                         graphics.DrawRectangle(line, -24, -16, 48, 18);
                         break;
+                    case Beret:
+                        graphics.FillEllipse(fill, -36, -18, 62, 22);
+                        graphics.DrawEllipse(line, -36, -18, 62, 22);
+                        graphics.DrawLine(line, -6, -18, -3, -25);
+                        break;
+                    case Nightcap:
+                        FillShape(graphics, fill, line, new PointF(-28, 0), new PointF(28, 0), new PointF(12, -26), new PointF(-40, -14), new PointF(-14, -30));
+                        graphics.FillRectangle(Brushes.White, -33, -6, 66, 10);
+                        graphics.DrawRectangle(line, -33, -6, 66, 10);
+                        graphics.FillEllipse(Brushes.White, -48, -20, 13, 13);
+                        graphics.DrawEllipse(line, -48, -20, 13, 13);
+                        break;
+                    case StrawHat:
+                        graphics.FillPie(fill, -22, -24, 44, 48, 180, 180);
+                        graphics.DrawPie(line, -22, -24, 44, 48, 180, 180);
+                        graphics.FillRectangle(Brushes.Crimson, -21, -9, 42, 6);
+                        graphics.FillEllipse(fill, -48, -6, 96, 11);
+                        graphics.DrawEllipse(line, -48, -6, 96, 11);
+                        break;
                     default:
                         // Woolly hat
                         graphics.FillPie(fill, -30, -32, 60, 60, 180, 180);
@@ -371,18 +423,19 @@ namespace ClaudeMascot
             }
         }
 
-        // Draws a steaming cup of tea
-        // Input: graphics, time
+        // Draws a steaming cup
+        // Input: graphics, time, colour of the cup
         // Output: none
-        private static void DrawTea(Graphics graphics, double time)
+        private static void DrawCup(Graphics graphics, double time, Color color)
         {
             float drift = Wave(time, 1.6) * 3;
 
+            using (Brush cup = new SolidBrush(color))
             using (Pen line = new Pen(Ink, 3))
             using (Pen steam = new Pen(Color.White, 3.5f))
             {
                 graphics.DrawEllipse(line, 34, -21, 16, 13);
-                graphics.FillRectangle(Brushes.White, 14, -25, 25, 23);
+                graphics.FillRectangle(cup, 14, -25, 25, 23);
                 graphics.DrawRectangle(line, 14, -25, 25, 23);
                 graphics.DrawBezier(steam, 22, -30, 22 + drift, -36, 22 - drift, -40, 22, -46);
                 graphics.DrawBezier(steam, 31, -30, 31 - drift, -36, 31 + drift, -40, 31, -46);
@@ -503,6 +556,11 @@ namespace ClaudeMascot
                     case Eyes.Happy:
                         graphics.DrawLines(line, new[] { new PointF(x - 6, y + 4), new PointF(x, y - 4), new PointF(x + 6, y + 4) });
                         break;
+                    case Eyes.Shades:
+                        graphics.FillRectangle(ink, x - 13, y - 7, 26, 15);
+                        graphics.FillRectangle(ink, x < 0 ? x : x - 22, y - 7, 22, 4);
+                        graphics.FillRectangle(Brushes.White, x - 9, y - 4, 6, 3);
+                        break;
                     case Eyes.Crossed:
                         graphics.DrawLine(line, x - 5, y - 5, x + 5, y + 5);
                         graphics.DrawLine(line, x - 5, y + 5, x + 5, y - 5);
@@ -588,25 +646,170 @@ namespace ClaudeMascot
             }
         }
 
-        // Draws letters that rise from the sleeping mascot
-        // Input: graphics, time
+        // Draws letters or notes that rise from the mascot
+        // Input: graphics, text, time
         // Output: none
-        private static void DrawSnore(Graphics graphics, double time)
+        private static void DrawRising(Graphics graphics, string text, double time)
         {
             float phase;
 
             for (int i = 0; i < 3; i++)
             {
                 phase = (float)((time / 3 + i / 3.0) % 1);
-                using (Font font = CreateFont())
+                using (FontFamily family = new FontFamily("Segoe UI Symbol"))
                 using (GraphicsPath letter = new GraphicsPath())
                 using (Pen edge = new Pen(Color.FromArgb((int)(200 * (1 - phase)), 60, 50, 60), 3) { LineJoin = LineJoin.Round })
                 using (Brush fill = new SolidBrush(Color.FromArgb((int)(255 * (1 - phase)), Color.White)))
                 {
-                    letter.AddString("z", font.FontFamily, (int)FontStyle.Bold, 12 + phase * 9, new PointF(18 + phase * 20, -62 - phase * 40), StringFormat.GenericDefault);
+                    letter.AddString(text, family, (int)FontStyle.Regular, 18 + phase * 12, new PointF(24 + phase * 14, -76 - phase * 48), StringFormat.GenericDefault);
                     graphics.DrawPath(edge, letter);
                     graphics.FillPath(fill, letter);
                 }
+            }
+        }
+
+        // Draws a blanket over the sleeping mascot
+        // Input: graphics, breath (-1 to 1)
+        // Output: none
+        private static void DrawBlanket(Graphics graphics, float breath)
+        {
+            float top = -20 - breath;
+
+            using (Brush cloth = new SolidBrush(Color.FromArgb(120, 150, 215)))
+            using (Brush patch = new SolidBrush(Color.FromArgb(160, 185, 235)))
+            using (Pen line = new Pen(Ink, 3))
+            {
+                graphics.FillRectangle(cloth, -46, top, 92, -top);
+                for (int i = 0; i < 4; i++)
+                {
+                    graphics.FillRectangle(patch, -40 + i * 23, top + 9, 11, 7);
+                }
+                graphics.FillRectangle(Brushes.White, -46, top, 92, 6);
+                graphics.DrawRectangle(line, -46, top, 92, -top - 1);
+            }
+        }
+
+        // Draws the mascot directing the agents on its right: it conducts with a
+        // baton, then calls through a megaphone
+        // Input: graphics, stance to change, time
+        // Output: none
+        private static void DrawDirecting(Graphics graphics, Stance stance, double time)
+        {
+            bool isCalling = time % 5 > 3;
+            float beat = Wave(time, 0.9);
+            double angle = (-32 + beat * 26) * Math.PI / 180;
+            PointF hand = new PointF(31 + (float)Math.Cos(angle) * 20, -30 + (float)Math.Sin(angle) * 20);
+
+            stance.Gaze = new PointF(1, 0.3f);
+            stance.Lift = isCalling ? Math.Abs(Wave(time, 0.5)) * 2 : 0;
+            stance.RightArm = isCalling ? 0 : -32 + beat * 26;
+            stance.LeftArm = isCalling ? -30 : -15 - beat * 15;
+            DrawFigure(graphics, stance);
+            using (Pen line = new Pen(Ink, 3) { LineJoin = LineJoin.Round })
+            using (Pen edge = new Pen(Ink, 7))
+            using (Pen baton = new Pen(Color.White, 3.5f))
+            using (Brush horn = new SolidBrush(Color.FromArgb(245, 245, 240)))
+            {
+                if (isCalling)
+                {
+                    FillShape(graphics, horn, line, new PointF(16, -30), new PointF(16, -20), new PointF(44, -9), new PointF(44, -41));
+                    graphics.FillRectangle(Brushes.Crimson, 40, -43, 7, 36);
+                    graphics.DrawRectangle(line, 40, -43, 7, 36);
+                    for (int i = 0; i < 1 + (int)(time / 0.25) % 3; i++)
+                    {
+                        graphics.DrawArc(line, 40 - i * 4, -38 - i * 5, 18 + i * 14, 26 + i * 10, -40, 80);
+                    }
+                    return;
+                }
+                graphics.DrawLine(edge, hand.X, hand.Y, hand.X + 13, hand.Y - 25);
+                graphics.DrawLine(baton, hand.X, hand.Y, hand.X + 12, hand.Y - 23);
+            }
+        }
+
+        // Draws the mascot enjoying a cup of coffee
+        // Input: graphics, stance to change, time
+        // Output: none
+        private static void DrawCoffeeBreak(Graphics graphics, Stance stance, double time)
+        {
+            float sip = Math.Max(0, Wave(time, 6) * 3 - 2);
+            GraphicsState state;
+
+            stance.Look = Beret;
+            stance.RightArm = 22 - sip * 30;
+            stance.Eyes = sip > 0.2f ? Eyes.Closed : stance.Eyes;
+            DrawFigure(graphics, stance);
+            state = graphics.Save();
+            graphics.TranslateTransform(4 - sip * 12, -4 - sip * 9);
+            DrawCup(graphics, time, Color.FromArgb(200, 60, 50));
+            graphics.Restore(state);
+        }
+
+        // Draws the mascot on the beach under a sunshade
+        // Input: graphics, stance to change, time
+        // Output: none
+        private static void DrawBeach(Graphics graphics, Stance stance, double time)
+        {
+            Color[] stripes = { Color.Crimson, Color.White, Color.Crimson, Color.White, Color.Crimson };
+            float wave = Wave(time, 3) * 4;
+
+            using (Pen line = new Pen(Ink, 3))
+            using (Pen pole = new Pen(Color.FromArgb(150, 110, 70), 5))
+            using (Brush sea = new SolidBrush(Color.FromArgb(70, 170, 220)))
+            using (Brush sand = new SolidBrush(Color.FromArgb(240, 212, 150)))
+            using (Brush coconut = new SolidBrush(Color.FromArgb(125, 82, 50)))
+            {
+                graphics.FillRectangle(sea, -150, -9 - wave * 0.4f, 60 + wave, 9 + wave * 0.4f);
+                graphics.FillRectangle(Brushes.White, -92 + wave, -9 - wave * 0.4f, 5, 9 + wave * 0.4f);
+                graphics.FillPie(sand, -110, -14, 172, 28, 180, 180);
+                graphics.DrawLine(pole, -62, -6, -46, -112);
+                for (int i = 0; i < stripes.Length; i++)
+                {
+                    using (Brush stripe = new SolidBrush(stripes[i]))
+                    {
+                        graphics.FillPie(stripe, -106, -128, 124, 84, 188 + i * 36, 36);
+                    }
+                }
+                graphics.DrawPie(line, -106, -128, 124, 84, 188, 180);
+                stance.Eyes = Eyes.Shades;
+                stance.HasLegs = false;
+                stance.Lift = 9;
+                stance.Squash = 0.95f + Wave(time, 4) * 0.02f;
+                stance.LeftArm = 25;
+                stance.RightArm = 5;
+                DrawFigure(graphics, stance);
+                graphics.DrawLine(line, 48, -32, 55, -52);
+                graphics.FillEllipse(coconut, 34, -37, 25, 22);
+                graphics.DrawEllipse(line, 34, -37, 25, 22);
+                graphics.FillEllipse(Brushes.White, 38, -36, 17, 6);
+            }
+        }
+
+        // Draws the mascot fishing in a small pond
+        // Input: graphics, stance to change, time
+        // Output: none
+        private static void DrawFishing(Graphics graphics, Stance stance, double time)
+        {
+            float bob = Wave(time, 2.2) * 2;
+            float pull = time % 9 > 8 ? Math.Abs(Wave(time, 0.25)) * 8 : 0;
+            PointF tip = new PointF(-112, -78 + pull);
+
+            stance.Look = StrawHat;
+            stance.LeftArm = -18;
+            stance.Gaze = new PointF(-1, 0.8f);
+            using (Brush water = new SolidBrush(Color.FromArgb(70, 170, 220)))
+            using (Pen shine = new Pen(Color.FromArgb(190, 230, 250), 3))
+            using (Pen line = new Pen(Ink, 3))
+            using (Pen thread = new Pen(Ink, 1.6f))
+            using (Pen rod = new Pen(Color.FromArgb(140, 95, 55), 5))
+            {
+                graphics.FillEllipse(water, -148, -13, 78, 14);
+                graphics.DrawEllipse(line, -148, -13, 78, 14);
+                graphics.DrawArc(shine, -122 - pull, -10, 22 + pull * 2, 7, 0, 180);
+                DrawFigure(graphics, stance);
+                graphics.DrawLine(rod, -48, -34, tip.X, tip.Y);
+                graphics.DrawLine(thread, tip.X, tip.Y, -112, -14 + bob + pull * 0.5f);
+                graphics.FillEllipse(Brushes.Crimson, -117, -17 + bob + pull * 0.5f, 10, 10);
+                graphics.DrawEllipse(thread, -117, -17 + bob + pull * 0.5f, 10, 10);
             }
         }
 

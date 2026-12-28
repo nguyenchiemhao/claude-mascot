@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace ClaudeMascot
 {
@@ -12,65 +13,81 @@ namespace ClaudeMascot
         Wave,
         Jump,
         Shake,
+        Direct,
+        Coffee,
+        Beach,
+        Music,
+        Fish,
     }
 
-    // Decides what the mascot does, including its lazy habits.
+    // Decides what the mascot does, including how it spends its free time.
     internal class Habits
     {
-        private const double NapAfterSeconds = 300;
+        private const double SitSeconds = 6;
         private const double GestureSeconds = 3;
+        private const double LeastRestSeconds = 60;
+        private const double MoreRestSeconds = 40;
+        private static readonly Pose[] Rests = { Pose.Coffee, Pose.Beach, Pose.Sleep, Pose.Music, Pose.Fish };
         private readonly Random random;
-        private double lastActive;
-        private double gestureStart;
-        private Pose gesture = Pose.Scuttle;
-        private bool isAsleep;
+        private Pose activity = Pose.Sit;
+        private Pose lastRest = Pose.Sit;
+        private double nextChange = SitSeconds;
 
-        // Creates a mascot that is awake
+        // Creates a mascot that has just sat down
         // Input: random
         // Output: none
         public Habits(Random random)
         {
             this.random = random;
-            gestureStart = 8;
         }
 
-        // Keeps the mascot awake, or wakes it with a stretch
+        // Interrupts a rest with a stretch; another rest follows
         // Input: time in seconds
         // Output: none
         public void Touch(double seconds)
         {
-            lastActive = seconds;
-            if (isAsleep)
+            if (Rests.Contains(activity))
             {
-                isAsleep = false;
-                gesture = Pose.Stretch;
-                gestureStart = seconds;
+                activity = Pose.Stretch;
+                nextChange = seconds + GestureSeconds;
             }
         }
 
         // Chooses the pose for this moment
-        // Input: mood, time in seconds
+        // Input: status of the session, time in seconds
         // Output: pose
-        public Pose Next(Mood mood, double seconds)
+        public Pose Next(Status status, double seconds)
         {
-            if (mood != Mood.Idle)
+            bool isFree = status.Mood == Mood.Idle || status.Mood == Mood.Working;
+
+            if (status.Mood != Mood.Idle || status.Agents.Count > 0)
             {
-                isAsleep = false;
-                lastActive = seconds;
-                gestureStart = seconds + 10;
-                return PoseFor(mood);
+                activity = Pose.Sit;
+                nextChange = seconds + SitSeconds;
+                return isFree && status.RunningAgents > 0 ? Pose.Direct : PoseFor(status.Mood);
             }
-            if (seconds - lastActive > NapAfterSeconds)
+            if (seconds >= nextChange)
             {
-                isAsleep = true;
-                return Pose.Sleep;
+                ChangeActivity(seconds);
             }
-            if (seconds >= gestureStart + GestureSeconds)
+            return activity;
+        }
+
+        // Goes from one rest to the next, with a short gesture between them
+        // Input: time in seconds
+        // Output: none
+        private void ChangeActivity(double seconds)
+        {
+            Pose[] others = Rests.Where(rest => rest != lastRest).ToArray();
+
+            if (Rests.Contains(activity))
             {
-                gesture = random.Next(3) == 0 ? Pose.Stretch : Pose.Scuttle;
-                gestureStart = seconds + 12 + random.NextDouble() * 18;
+                activity = random.Next(2) == 0 ? Pose.Stretch : Pose.Scuttle;
+                nextChange = seconds + GestureSeconds;
+                return;
             }
-            return seconds >= gestureStart ? gesture : Pose.Sit;
+            activity = lastRest = others[random.Next(others.Length)];
+            nextChange = seconds + LeastRestSeconds + random.NextDouble() * MoreRestSeconds;
         }
 
         // Matches a pose to what Claude is doing
@@ -86,8 +103,10 @@ namespace ClaudeMascot
                     return Pose.Wave;
                 case Mood.Done:
                     return Pose.Jump;
-                default:
+                case Mood.Failed:
                     return Pose.Shake;
+                default:
+                    return Pose.Sit;
             }
         }
     }
