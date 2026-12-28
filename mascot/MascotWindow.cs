@@ -26,12 +26,14 @@ namespace ClaudeMascot
         private const int DragThreshold = 4;
         private static readonly string PlaceFile = Path.Combine(Log.Folder, "place.txt");
         private static readonly string DayFile = Path.Combine(Log.Folder, "day.txt");
+        private static readonly string SettingsFile = Path.Combine(Log.Folder, "settings.txt");
         private readonly Sessions sessions = new Sessions();
         private readonly Habits habits = new Habits(new Random());
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly Timer timer = new Timer { Interval = AwakeFrameMs };
         private readonly PauseWatcher pauses = new PauseWatcher();
         private readonly NotifyIcon tray = new NotifyIcon();
+        private readonly Settings settings = Settings.FromText(ReadSaved(SettingsFile));
         private double fromRight;
         private double greetUntil;
         private int dragStart;
@@ -42,6 +44,9 @@ namespace ClaudeMascot
         private Point framePosition;
         private float frameScale = 1;
         private int frameWidth;
+
+        // True when the app should start again after this window has closed
+        public bool IsRestarting { get; private set; }
 
         // Creates the window at the place where the user left it
         // Input: none
@@ -56,7 +61,8 @@ namespace ClaudeMascot
             Location = Screen.PrimaryScreen.Bounds.Location;
             double.TryParse(ReadSaved(PlaceFile), NumberStyles.Float, CultureInfo.InvariantCulture, out fromRight);
             sessions.Today = Day.FromText(ReadSaved(DayFile));
-            tray.ContextMenuStrip = AutoStart.CreateMenu(() => sessions.Today.Describe());
+            habits.Favourite = settings.RestPose;
+            tray.ContextMenuStrip = TrayMenu.Create(settings, () => sessions.Today.Describe(), UseSetting, GoToCorner, Restart);
             tray.Icon = DrawIcon();
             tray.Text = "Claude Mascot";
             tray.Visible = true;
@@ -212,12 +218,47 @@ namespace ClaudeMascot
             }
             if (sessions.Apply(hook, DateTime.UtcNow) && Visible)
             {
-                Chime.Play();
+                Chime.Play(settings.Sound.Value, settings.Loudness);
             }
             if (hook.Name == "Stop" || hook.Name == "SessionEnd")
             {
                 Save(DayFile, sessions.Today.ToText());
             }
+        }
+
+        // Applies and saves a setting that has changed
+        // Input: setting
+        // Output: none
+        private void UseSetting(Setting setting)
+        {
+            Save(SettingsFile, settings.ToText());
+            if (setting == settings.Sound || setting == settings.Volume)
+            {
+                Chime.Play(settings.Sound.Value, settings.Loudness);
+            }
+            if (setting == settings.Rest)
+            {
+                habits.Favourite = settings.RestPose;
+                habits.Touch(clock.Elapsed.TotalSeconds);
+            }
+        }
+
+        // Moves the mascots back to the right end of the taskbar
+        // Input: none
+        // Output: none
+        private void GoToCorner()
+        {
+            fromRight = 0;
+            Save(PlaceFile, "0");
+        }
+
+        // Closes the app and lets it start again
+        // Input: none
+        // Output: none
+        private void Restart()
+        {
+            IsRestarting = true;
+            Close();
         }
 
         // Hides the mascots behind a full-screen app
@@ -237,7 +278,7 @@ namespace ClaudeMascot
             double seconds = clock.Elapsed.TotalSeconds;
             List<Status> shown = sessions.Visible(DateTime.UtcNow, MostSessions);
             float screenScale = GetScale();
-            float scale = screenScale * MascotArt.Zoom;
+            float scale = screenScale * MascotArt.Zoom * settings.Scale;
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
             int width = Math.Max(LeastWidth, shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count)));
             Size size = new Size((int)Math.Ceiling(width * scale), (int)Math.Ceiling(MascotArt.Height * scale));

@@ -1,60 +1,61 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Media;
 
 namespace ClaudeMascot
 {
-    // A quiet two-note sound for the moment when Claude needs the user.
+    // Soft sounds for the moment when Claude needs the user.
     internal static class Chime
     {
-        private const int Rate = 22050;
-        private const double NoteSeconds = 0.16;
-        private const double Volume = 0.12;
-        private static readonly double[] Notes = { 659.3, 880 };
-        private static readonly string OffFile = Path.Combine(Log.Folder, "sound-off.txt");
-        private static readonly SoundPlayer Player = new SoundPlayer(new MemoryStream(CreateWave()));
-
-        // Tells whether the sound is on
-        // Input: none
-        // Output: boolean
-        public static bool IsEnabled()
+        // How one sound is built from struck notes
+        private class Tune
         {
-            return !File.Exists(OffFile);
+            // Frequencies, played one after the other
+            public double[] Notes;
+            public double Step;
+
+            // Seconds until a note has lost most of its strength
+            public double Decay;
+            public double Attack = 0.006;
+
+            // Second tone inside each note: how many times higher, how strong
+            public double Overtone;
+            public double OvertoneLevel;
         }
 
-        // Turns the sound on or off, also for the next start
-        // Input: enabled
-        // Output: none
-        public static void SetEnabled(bool enabled)
+        private const int Rate = 44100;
+        private const double FadeSeconds = 0.05;
+        private static readonly Dictionary<string, Tune> Tunes = new Dictionary<string, Tune>
         {
-            if (enabled)
-            {
-                File.Delete(OffFile);
-                Play();
-                return;
-            }
-            Directory.CreateDirectory(Log.Folder);
-            File.WriteAllText(OffFile, "");
-        }
+            { "Bell", new Tune { Notes = new[] { 392.0, 523.3 }, Step = 0.18, Decay = 0.4, Overtone = 2, OvertoneLevel = 0.25 } },
+            { "Marimba", new Tune { Notes = new[] { 261.6, 329.6, 392.0 }, Step = 0.12, Decay = 0.16, Overtone = 4, OvertoneLevel = 0.18 } },
+            { "Harp", new Tune { Notes = new[] { 261.6, 329.6, 392.0, 523.3 }, Step = 0.09, Decay = 0.35, Overtone = 2, OvertoneLevel = 0.4 } },
+            { "Lullaby", new Tune { Notes = new[] { 392.0, 329.6, 261.6 }, Step = 0.28, Decay = 0.4, Attack = 0.04, Overtone = 3, OvertoneLevel = 0.06 } },
+        };
+        private static SoundPlayer player;
 
-        // Plays the sound unless it is off
-        // Input: none
+        // Plays a sound, or nothing for "Off"
+        // Input: name, loudness (0 to 1)
         // Output: none
-        public static void Play()
+        public static void Play(string name, double loudness)
         {
-            if (IsEnabled())
+            if (Tunes.ContainsKey(name))
             {
-                Player.Play();
+                player = new SoundPlayer(new MemoryStream(CreateWave(name, loudness)));
+                player.Play();
             }
         }
 
-        // Creates the notes as a 16-bit mono WAV file
-        // Input: none
+        // Creates a sound as a 16-bit mono WAV file
+        // Input: name, loudness (0 to 1)
         // Output: file content
-        private static byte[] CreateWave()
+        public static byte[] CreateWave(string name, double loudness)
         {
-            int perNote = (int)(Rate * NoteSeconds);
-            int size = Notes.Length * perNote * 2;
+            double[] samples = CreateSamples(Tunes[name]);
+            double scale = loudness * short.MaxValue / samples.Max(sample => Math.Abs(sample));
+            int size = samples.Length * 2;
 
             using (MemoryStream stream = new MemoryStream())
             using (BinaryWriter writer = new BinaryWriter(stream))
@@ -71,19 +72,40 @@ namespace ClaudeMascot
                 writer.Write((short)16);
                 writer.Write("data".ToCharArray());
                 writer.Write(size);
-                foreach (double note in Notes)
+                foreach (double sample in samples)
                 {
-                    for (int i = 0; i < perNote; i++)
-                    {
-                        // Each note swells and fades, so that nothing clicks.
-                        double loudness = Math.Sin(Math.PI * i / perNote) * Volume;
-
-                        writer.Write((short)(Math.Sin(2 * Math.PI * note * i / Rate) * loudness * short.MaxValue));
-                    }
+                    writer.Write((short)(sample * scale));
                 }
                 writer.Flush();
                 return stream.ToArray();
             }
+        }
+
+        // Lets all notes of a tune ring into each other
+        // Input: tune
+        // Output: samples of any strength
+        private static double[] CreateSamples(Tune tune)
+        {
+            double seconds = (tune.Notes.Length - 1) * tune.Step + tune.Decay * 4;
+            double[] samples = new double[(int)(seconds * Rate)];
+
+            for (int n = 0; n < tune.Notes.Length; n++)
+            {
+                for (int i = (int)(n * tune.Step * Rate); i < samples.Length; i++)
+                {
+                    double time = (double)i / Rate - n * tune.Step;
+                    double angle = 2 * Math.PI * tune.Notes[n] * time;
+                    double strength = Math.Max(0, Math.Min(1, time / tune.Attack)) * Math.Exp(-time / tune.Decay);
+
+                    // High tones die away first, as in a real instrument.
+                    samples[i] += strength * (Math.Sin(angle) + tune.OvertoneLevel * Math.Exp(-time * 2 / tune.Decay) * Math.Sin(angle * tune.Overtone));
+                }
+            }
+            for (int i = 0; i < samples.Length; i++)
+            {
+                samples[i] *= Math.Min(1, (samples.Length - 1 - i) / (FadeSeconds * Rate));
+            }
+            return samples;
         }
     }
 }

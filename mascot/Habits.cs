@@ -35,6 +35,8 @@ namespace ClaudeMascot
         private static readonly Pose[] DayRests = { Pose.Beach, Pose.Fish, Pose.Music, Pose.Coffee };
         private static readonly Pose[] EveningRests = { Pose.Music, Pose.Fish, Pose.Sleep };
         private static readonly Pose[] NightRests = { Pose.Sleep };
+        // The only rest to take, or Sit to follow the time of day
+        public Pose Favourite = Pose.Sit;
         private readonly Random random;
         private Pose activity = Pose.Sit;
         private Pose lastRest = Pose.Sit;
@@ -87,7 +89,7 @@ namespace ClaudeMascot
             }
             if (seconds >= nextChange)
             {
-                ChangeActivity(seconds, RestsAt(hour));
+                ChangeActivity(seconds, Favourite == Pose.Sit ? RestsAt(hour) : new[] { Favourite });
             }
             return activity;
         }
@@ -101,7 +103,7 @@ namespace ClaudeMascot
             bool isFirst = lastRest == Pose.Sit;
 
             // Nobody wakes up only to go on sleeping.
-            if (IsResting() && !(activity == Pose.Sleep && rests == NightRests))
+            if (IsResting() && !(activity == Pose.Sleep && rests.Length == 1 && rests[0] == Pose.Sleep))
             {
                 activity = random.Next(2) == 0 ? Pose.Stretch : Pose.Scuttle;
                 nextChange = seconds + GestureSeconds;

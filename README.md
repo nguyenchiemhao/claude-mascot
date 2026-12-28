@@ -31,13 +31,17 @@ doing on this PC.
 - A rest lasts 60 to 100 seconds, then comes another one. A click ends it sooner.
 - When it waves because Claude needs you, a click opens the window of that
   session: the desktop app, an editor or a terminal. Any other click gets a "Hi!". Drag it along the taskbar.
-- A quiet sound plays when Claude starts to wait for you, but not while the
-  mascots are hidden. The tray menu turns it off.
+- A soft sound plays when Claude starts to wait for you, but not while the
+  mascots are hidden.
 - The tray menu shows the turns of the day and how long Claude worked and waited
   for you. Sessions that run side by side are added up.
 - After you allow a command, Claude Code reports nothing until it ends. Until then
   the mascot goes on waving, and that time counts as waiting.
-- The tray icon also has "Start with Windows" and "Exit".
+- Right-click the tray icon to change:
+  - Size: 75% to 200%.
+  - Sound: Bell, Marimba, Harp, Lullaby or Off, and its volume. A choice plays it.
+  - Free time: by the hour, or always the same rest.
+  - "Back to the corner", "Start with Windows", "Restart" and "Exit".
 - They hide while a full-screen app is active or the PC is locked.
 
 ## Install on a PC
@@ -118,8 +122,8 @@ Claude Code.
 
 Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the event,
 session, tool, agent and folder name, and nothing leaves the PC. Prompts and
-results are not kept. Only the totals of the day are saved, in
-`%LOCALAPPDATA%\ClaudeMascot\day.txt`. Without a running mascot it ends at once.
+results are not kept. Only the totals of the day, your settings
+and the place on the taskbar are saved, in `%LOCALAPPDATA%\ClaudeMascot`. Without a running mascot it ends at once.
 
 ### Uninstall
 

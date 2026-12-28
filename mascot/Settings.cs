@@ -1,0 +1,83 @@
+using System;
+using System.Globalization;
+using System.Linq;
+
+namespace ClaudeMascot
+{
+    // One choice of the user; the menu shows the same words.
+    internal class Setting
+    {
+        public readonly string Name;
+        public readonly string[] Options;
+        public string Value;
+
+        // Creates a setting
+        // Input: name, value at first, all options
+        // Output: none
+        public Setting(string name, string value, params string[] options)
+        {
+            Name = name;
+            Value = value;
+            Options = options;
+        }
+    }
+
+    // What the user can change in the tray menu.
+    internal class Settings
+    {
+        private static readonly Pose[] RestPoses = { Pose.Sit, Pose.Coffee, Pose.Beach, Pose.Music, Pose.Fish, Pose.Sleep };
+        public readonly Setting Size = new Setting("Size", "100%", "75%", "100%", "125%", "150%", "200%");
+        public readonly Setting Sound = new Setting("Sound", "Bell", "Bell", "Marimba", "Harp", "Lullaby", "Off");
+        public readonly Setting Volume = new Setting("Volume", "Normal", "Quiet", "Normal", "Loud");
+        public readonly Setting Rest = new Setting("Free time", "By the hour", "By the hour", "Coffee", "Beach", "Music", "Fishing", "Sleep");
+
+        // Lists the settings in the order of the menu
+        public Setting[] All
+        {
+            get { return new[] { Size, Sound, Volume, Rest }; }
+        }
+
+        // Gets the size, 1 for 100%
+        public float Scale
+        {
+            get { return int.Parse(Size.Value.TrimEnd('%'), CultureInfo.InvariantCulture) / 100f; }
+        }
+
+        // Gets how loud the sound is, 0 to 1
+        public double Loudness
+        {
+            get { return Volume.Value == "Quiet" ? 0.08 : Volume.Value == "Loud" ? 0.4 : 0.18; }
+        }
+
+        // Gets the chosen rest, Sit to follow the time of day
+        public Pose RestPose
+        {
+            get { return RestPoses[Array.IndexOf(Rest.Options, Rest.Value)]; }
+        }
+
+        // Writes one line for each setting
+        // Input: none
+        // Output: text
+        public string ToText()
+        {
+            return string.Join(Environment.NewLine, All.Select(setting => setting.Name + "=" + setting.Value));
+        }
+
+        // Reads what ToText wrote; unknown values keep the default
+        // Input: text
+        // Output: settings
+        public static Settings FromText(string text)
+        {
+            Settings settings = new Settings();
+
+            foreach (string[] parts in text.Split('\n').Select(line => line.Trim().Split('=')).Where(parts => parts.Length == 2))
+            {
+                foreach (Setting setting in settings.All.Where(setting => setting.Name == parts[0] && setting.Options.Contains(parts[1])))
+                {
+                    setting.Value = parts[1];
+                }
+            }
+            return settings;
+        }
+    }
+}

@@ -35,6 +35,9 @@ namespace ClaudeMascot
             CheckStuck();
             CheckHighFive();
             CheckDay();
+            CheckSettings();
+            CheckFavouriteRest();
+            CheckSounds();
             if (args.Length > 0)
             {
                 DrawSheet(args[0]);
@@ -489,6 +492,60 @@ namespace ClaudeMascot
             sessions.Visible(noon.AddHours(12).AddMinutes(4), 5);
             Equal("new day has no turns", 0, sessions.Today.Turns);
             Equal("new day counts from midnight", 4.0, sessions.Today.Worked.TotalMinutes);
+        }
+
+        // Saves the choices of the user and ignores damaged ones
+        // Input: none
+        // Output: none
+        private static void CheckSettings()
+        {
+            Settings settings = new Settings();
+            Settings read;
+
+            Equal("default size", 1f, settings.Scale);
+            Equal("default rest", Pose.Sit, settings.RestPose);
+            settings.Size.Value = "150%";
+            settings.Sound.Value = "Harp";
+            settings.Rest.Value = "Fishing";
+            read = Settings.FromText(settings.ToText());
+            Equal("saved size", 1.5f, read.Scale);
+            Equal("saved sound", "Harp", read.Sound.Value);
+            Equal("saved rest", Pose.Fish, read.RestPose);
+            read = Settings.FromText("Size=9000%\r\nnonsense\r\nSound=Off");
+            Equal("unknown size", 1f, read.Scale);
+            Equal("good line after damaged ones", "Off", read.Sound.Value);
+            Equal("no file", 1f, Settings.FromText("").Scale);
+        }
+
+        // Keeps to the rest that the user has chosen
+        // Input: none
+        // Output: none
+        private static void CheckFavouriteRest()
+        {
+            Habits habits = new Habits(new Random(5)) { Favourite = Pose.Fish };
+            List<Pose> poses = Enumerable.Range(0, 900).Select(t => habits.Next(new Status(), t, 23)).ToList();
+
+            Equal("fishes even at night", true, poses.Contains(Pose.Fish));
+            Equal("rests in no other way", false, poses.Any(pose => pose == Pose.Sleep || pose == Pose.Music || pose == Pose.Beach || pose == Pose.Coffee));
+        }
+
+        // Checks that every sound is a gentle WAV file without clicks
+        // Input: none
+        // Output: none
+        private static void CheckSounds()
+        {
+            foreach (string name in new Settings().Sound.Options.Where(option => option != "Off"))
+            {
+                byte[] wave = Chime.CreateWave(name, 0.2);
+                List<int> samples = Enumerable.Range(0, (wave.Length - 44) / 2).Select(i => (int)BitConverter.ToInt16(wave, 44 + i * 2)).ToList();
+
+                Equal(name + " size", wave.Length - 8, BitConverter.ToInt32(wave, 4));
+                Equal(name + " can be heard", true, samples.Max() > 0.19 * short.MaxValue);
+                Equal(name + " is not louder than asked", true, samples.Max(sample => Math.Abs(sample)) <= 0.2 * short.MaxValue + 1);
+                Equal(name + " starts softly", true, Math.Abs(samples[0]) < 50);
+                Equal(name + " fades out", true, samples.Skip(samples.Count - 20).All(sample => Math.Abs(sample) < 50));
+                Equal(name + " is short", true, samples.Count < 2.5 * 44100);
+            }
         }
 
         // Draws every pose at two moments
