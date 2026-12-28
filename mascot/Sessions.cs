@@ -66,6 +66,18 @@ namespace ClaudeMascot
         // Process whose window shows the session, 0 when unknown
         public int App = 0;
 
+        // True for a session that runs on the machines of Anthropic
+        public bool IsCloud
+        {
+            get { return App == Sessions.CloudApp; }
+        }
+
+        // Folder as the user reads it
+        public string Name
+        {
+            get { return IsCloud ? Folder + " (cloud)" : Folder; }
+        }
+
         // Link that opens the session in its app, empty when there is none
         public string Link = "";
 
@@ -135,6 +147,8 @@ namespace ClaudeMascot
     // Follows all Claude sessions on this PC through their hook events.
     internal class Sessions
     {
+        // Stands for the process of a cloud session, which has none on this PC
+        public const int CloudApp = -1;
         private static readonly TimeSpan LongWork = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan PartyTime = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan QuestionTime = TimeSpan.FromMinutes(30);
@@ -362,6 +376,14 @@ namespace ClaudeMascot
             return startsWaiting ? Mood.Waiting : isAllDone ? Mood.Done : (Mood?)null;
         }
 
+        // Forgets all cloud sessions, when the user does not want to see them
+        // Input: none
+        // Output: none
+        public void ForgetCloud()
+        {
+            all = all.Where(item => item.Value.App != CloudApp).ToDictionary(item => item.Key, item => item.Value);
+        }
+
         // Lists the sessions to show, oldest first so that nobody changes places
         // Input: current time, how many fit, whether the oldest stands on the left
         // Output: at least one status, from right to left; a single idle one when
@@ -524,7 +546,8 @@ namespace ClaudeMascot
                 Size = session.LeaveAt == null ? 1 : SizeBefore(session.LeaveAt.Value + ByeTime - now),
                 IsUrgent = mood == Mood.Waiting && now - session.WaitingSince >= Patience,
                 IsStuck = IsStuck(session, now),
-                Work = WorkWith(session.Tool, session.RunningTools > 0, now - session.ToolNews),
+                // The cloud reports only the tools that ask the user something.
+                Work = session.App == CloudApp ? Work.Type : WorkWith(session.Tool, session.RunningTools > 0, now - session.ToolNews),
                 IsParty = isParty && mood == Mood.Done,
                 Folder = session.Folder,
                 Look = session.Look,

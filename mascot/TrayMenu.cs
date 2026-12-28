@@ -18,12 +18,15 @@ namespace ClaudeMascot
             ToolStripMenuItem weather = new ToolStripMenuItem { Enabled = false };
             ToolStripMenuItem autoStart = new ToolStripMenuItem("Start with Windows");
             ToolStripMenuItem focus = new ToolStripMenuItem();
+            ToolStripMenuItem cloudScript = new ToolStripMenuItem("Copy cloud setup script");
             ContextMenuStrip menu = new ContextMenuStrip();
             int fixedItems = 0;
 
             autoStart.Click += delegate { AutoStart.SetEnabled(!AutoStart.IsEnabled()); };
+            cloudScript.Click += delegate { window.CopyCloudScript(); };
             menu.Opening += delegate
             {
+                cloudScript.Visible = window.Settings.IsCloudOn;
                 today.Text = window.DescribeDay();
                 weather.Text = window.DescribeWeather();
                 weather.Visible = weather.Text != "";
@@ -44,6 +47,7 @@ namespace ClaudeMascot
             {
                 menu.Items.Add(CreateChoice(setting, window.UseSetting));
             }
+            menu.Items.Add(cloudScript);
             menu.Items.Add("Back to the corner", null, delegate { window.GoToCorner(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(autoStart);
@@ -85,13 +89,13 @@ namespace ClaudeMascot
 
             if (status.Mood == Mood.Waiting)
             {
-                return status.Folder + ": needs you, " + time;
+                return status.Name + ": needs you, " + time;
             }
             if (status.Mood == Mood.Working || status.RunningAgents > 0)
             {
-                return status.Folder + ": works, " + time;
+                return status.Name + ": works, " + time;
             }
-            return status.Folder + (status.Mood == Mood.Failed ? ": failed after " : ": done, took ") + time;
+            return status.Name + (status.Mood == Mood.Failed ? ": failed after " : ": done, took ") + time;
         }
 
         // Offers the lengths of the focus mode, or its end while it is on

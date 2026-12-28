@@ -34,6 +34,9 @@ namespace ClaudeMascot
         private static readonly string SettingsFile = Path.Combine(Log.Folder, "settings.txt");
         private static readonly string StateFile = Path.Combine(Log.Folder, "sessions.json");
         private static readonly string FocusFile = Path.Combine(Log.Folder, "focus.txt");
+        // Name of the cloud channel, then the last message that was read
+        private static readonly string CloudFile = Path.Combine(Log.Folder, "cloud.txt");
+        private static readonly TimeSpan LateNews = TimeSpan.FromMinutes(1);
         private readonly Sessions sessions = new Sessions();
         private readonly Habits habits = new Habits(new Random());
         private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -63,6 +66,9 @@ namespace ClaudeMascot
         private double lastBusy;
         // Until when the cat enjoys a stroke
         private double strokedUntil;
+        private string cloudTopic = "";
+        // Listens to cloud sessions, null while they are off
+        private CloudListener cloud;
         // Answer to the hotkey when there is nothing to open
         private string notice = "";
         private double noticeUntil;
@@ -140,6 +146,80 @@ namespace ClaudeMascot
             base.OnShown(e);
             ShowFrame();
             timer.Start();
+            UseCloud();
+        }
+
+        // Starts or stops to follow cloud sessions, as the user has chosen
+        // Input: none
+        // Output: none
+        private void UseCloud()
+        {
+            string[] saved = ReadSaved(CloudFile).Split('\n');
+
+            if (cloud != null)
+            {
+                cloud.Dispose();
+                cloud = null;
+            }
+            if (!Settings.IsCloudOn)
+            {
+                sessions.ForgetCloud();
+                return;
+            }
+            cloudTopic = saved[0].Trim();
+            if (cloudTopic == "")
+            {
+                cloudTopic = CloudListener.CreateTopic();
+                Save(CloudFile, cloudTopic);
+            }
+            cloud = new CloudListener(cloudTopic, saved.Length > 1 ? saved[1].Trim() : "", ReceiveCloud);
+        }
+
+        // Takes news of a cloud session from the thread that listens
+        // Input: news
+        // Output: none
+        private void ReceiveCloud(CloudNews news)
+        {
+            try
+            {
+                BeginInvoke((Action)delegate
+                {
+                    DateTime now = DateTime.UtcNow;
+                    bool isLate = now - news.Time > LateNews;
+
+                    if (!Settings.IsCloudOn)
+                    {
+                        return;
+                    }
+                    Use(news.Hook, isLate ? news.Time : now, !isLate);
+                    Save(CloudFile, cloudTopic + "\n" + news.Id);
+                });
+            }
+            catch (InvalidOperationException error)
+            {
+                // The window closes just now; the next run reads this message again.
+                Log.Write("Cloud sessions: " + error.Message);
+            }
+        }
+
+        // Puts the script for the cloud environment on the clipboard
+        // Input: none
+        // Output: none
+        public void CopyCloudScript()
+        {
+            try
+            {
+                using (StreamReader reader = new StreamReader(typeof(MascotWindow).Assembly.GetManifestResourceStream("cloud-setup.sh")))
+                {
+                    Clipboard.SetText(reader.ReadToEnd().Replace("__TOPIC__", cloudTopic));
+                }
+                tray.ShowBalloonTip(5000, "Claude Mascot", "Paste the script into Setup script of your cloud environment at claude.ai/code, and allow the domain ntfy.sh there.", ToolTipIcon.Info);
+            }
+            catch (ExternalException error)
+            {
+                Log.Write(error.ToString());
+                tray.ShowBalloonTip(5000, "Claude Mascot", "Another app uses the clipboard. Please try again.", ToolTipIcon.Warning);
+            }
         }
 
         // Asks Windows for the hotkey as soon as there is a window
@@ -176,7 +256,7 @@ namespace ClaudeMascot
 
             if (status == null || !AppWindow.Open(status))
             {
-                notice = status == null ? "Nobody waits for you" : "No window for " + status.Folder;
+                notice = status == null ? "Nobody waits for you" : "No window for " + status.Name;
                 noticeUntil = clock.Elapsed.TotalSeconds + NoticeSeconds;
             }
         }
@@ -309,6 +389,10 @@ namespace ClaudeMascot
             if (disposing)
             {
                 SaveSessions();
+                if (cloud != null)
+                {
+                    cloud.Dispose();
+                }
                 timer.Dispose();
                 breakTimer.Dispose();
                 pauses.Dispose();
@@ -324,18 +408,25 @@ namespace ClaudeMascot
         private void Receive(Native.CopyData data)
         {
             HookEvent hook = null;
-            Mood? news;
 
             if (data.Data != IntPtr.Zero && data.Size > 0)
             {
                 hook = HookEvent.FromText(Marshal.PtrToStringUni(data.Data, data.Size / sizeof(char)));
             }
-            if (hook == null)
+            if (hook != null)
             {
-                return;
+                Use(hook, DateTime.UtcNow, true);
             }
-            news = sessions.Apply(hook, DateTime.UtcNow);
-            if (news != null && Visible && !IsFocusOn)
+        }
+
+        // Applies an event, with a sound when it matters now
+        // Input: event, when it happened, whether that was just now
+        // Output: none
+        private void Use(HookEvent hook, DateTime time, bool isFresh)
+        {
+            Mood? news = sessions.Apply(hook, time);
+
+            if (news != null && isFresh && Visible && !IsFocusOn)
             {
                 Chime.Play(Settings.Sound.Value, Settings.Loudness, news == Mood.Done ? Settings.Cheer.Value : "");
             }
@@ -401,6 +492,10 @@ namespace ClaudeMascot
             if (setting == Settings.Side)
             {
                 GoToCorner();
+            }
+            if (setting == Settings.Cloud)
+            {
+                UseCloud();
             }
             if (setting == Settings.Hotkey)
             {
@@ -525,6 +620,10 @@ namespace ClaudeMascot
             graphics.ScaleTransform(size, size);
             graphics.TranslateTransform(-MascotArt.Width / 2f, -MascotArt.Height);
             MascotArt.Draw(graphics, pose, time, status.Facing != 0 ? new PointF(status.Facing, 0) : LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear);
+            if (status.IsCloud)
+            {
+                SkyArt.DrawCloud(graphics, MascotArt.Width / 2f, MascotArt.Height - 14, 0.85f, Color.White);
+            }
             if (status.IsTalking)
             {
                 MascotArt.DrawChat(graphics, seconds);
@@ -643,7 +742,7 @@ namespace ClaudeMascot
         // Output: text, empty for the resting mascot
         private static string Describe(Status status, AgentStatus agent)
         {
-            string text = status.Folder;
+            string text = status.Name;
 
             if (agent != null)
             {

@@ -188,7 +188,7 @@ namespace ClaudeMascot
         // Draws one cloud
         // Input: graphics, middle, size, color
         // Output: none
-        private static void DrawCloud(Graphics graphics, float x, float y, float size, Color color)
+        public static void DrawCloud(Graphics graphics, float x, float y, float size, Color color)
         {
             GraphicsState state = graphics.Save();
 

@@ -105,6 +105,7 @@ doing on this PC.
   - Break reminder: after 90 minutes, or off.
   - Hotkey: Ctrl+Alt+J, Ctrl+Alt+M, Ctrl+Shift+F12 or off. A message tells you when
     another app already has it.
+  - Cloud sessions: off, or on after the setup [below](#cloud-sessions).
   - "Back to the corner", "Start with Windows", "Restart" and "Exit".
 - They hide while a full-screen app is active or the PC is locked.
 
@@ -190,7 +191,8 @@ question to you, which is shown but never saved. Prompts, commands and results a
 passed on. Only these are saved: the open sessions
 (id, link, folder, tool names, times), the hats of your projects, the totals of the day,
 your settings and the place on the taskbar. Nothing leaves the PC, with
-one exception: if you choose Auto or a city under Weather, the mascot asks
+two exceptions. With Cloud sessions on, the mascot listens to your channel at ntfy.sh,
+which sees your IP address. And if you choose Auto or a city under Weather, the mascot asks
 [Open-Meteo.com](https://open-meteo.com) for its weather every 30 minutes. That
 request holds only the place of the city, but shows your IP address. Auto gets the
 place from Windows, needs Location to be on in the Windows settings, and rounds it to
@@ -206,6 +208,36 @@ The saved files are in `%LOCALAPPDATA%\ClaudeMascot`. Without a running mascot i
    or Claude Code calls a file that no longer exists.
 3. Delete the folder and `%LOCALAPPDATA%\ClaudeMascot`.
 
+## Cloud sessions
+
+Claude Code sessions in the cloud can show up, too. Their mascots have a small cloud at
+their feet, and a click opens the session on claude.ai in your browser.
+
+They run on the machines of Anthropic and do not read the settings of this PC. So a script
+in the cloud environment adds hooks there, which send news through
+[ntfy.sh](https://ntfy.sh), a free message service.
+
+1. Right-click the tray icon and set Cloud sessions to On, then choose "Copy cloud setup
+   script".
+2. At [claude.ai/code](https://claude.ai/code), open the settings of your cloud
+   environment. Paste the script at the end of **Setup script**, but before a last line
+   `exit 0`.
+3. Under **Network access**, add `ntfy.sh` to the allowed domains, unless the access is Full.
+4. Save. The script works in sessions that start after that, in every repository that
+   uses this environment.
+
+What to know:
+
+- **What is sent:** the name of the event, the session id, the name of a tool at times,
+  and the project folder. Prompts, code, questions and answers are not sent.
+- **The channel is like a password.** Its name is in the script. Whoever knows it can
+  read this news and send false news, so keep the script out of repositories. For a new
+  channel, exit the mascot, delete `cloud.txt` in `%LOCALAPPDATA%\ClaudeMascot`, start it
+  and do the setup again.
+- ntfy.sh takes 250 messages a day from one address and keeps them for 12 hours. To save
+  messages, cloud mascots do not show their tools and agents.
+- Ordinary chats on claude.ai have no hooks, so they cannot be shown.
+
 ## After moving or renaming the folder
 
 Exit the mascot from its tray icon first. Then, in the new folder:
@@ -219,6 +251,7 @@ mascot.
 
 ## Good to know
 
-- Claude sessions in the cloud do not use the hooks on this PC.
+- Claude sessions in the cloud do not use the hooks on this PC. See
+  [Cloud sessions](#cloud-sessions).
 - A session or agent that vanishes while working is forgotten after 30 minutes.
 - Problems are logged in `%LOCALAPPDATA%\ClaudeMascot\log.txt`.

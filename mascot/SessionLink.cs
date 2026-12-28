@@ -6,7 +6,9 @@ namespace ClaudeMascot
     internal static class SessionLink
     {
         public const string EditorLink = "vscode://anthropic.claude-code/open?session=";
+        public const string Cloud = "cloud";
         private const string VisualStudioCode = "claude-vscode";
+        private const string CloudPrefix = "cse_";
 
         // Builds the link of a session. Any program can send events to the mascot,
         // so only plain ids get into a link.
@@ -24,7 +26,19 @@ namespace ClaudeMascot
             {
                 return EditorLink + session;
             }
+            if (host == Cloud && IsCloudSession(session))
+            {
+                return "https://claude.ai/code/session_" + session.Substring(CloudPrefix.Length);
+            }
             return "";
+        }
+
+        // Tells whether an id is one of a cloud session
+        // Input: session id
+        // Output: boolean
+        public static bool IsCloudSession(string session)
+        {
+            return Regex.IsMatch(session, @"\A" + CloudPrefix + @"[A-Za-z0-9]{1,64}\z");
         }
     }
 }

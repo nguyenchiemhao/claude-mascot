@@ -49,6 +49,10 @@ namespace ClaudeMascot
         // Output: boolean
         public static bool IsRunning(int process, DateTime since)
         {
+            if (process == Sessions.CloudApp)
+            {
+                return true;
+            }
             try
             {
                 if (process == 0)

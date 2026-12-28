@@ -41,6 +41,14 @@ namespace ClaudeMascot
         public readonly Setting Side = new Setting("Side", "Right", "Right", "Left");
         public readonly Setting Hotkey = new Setting("Hotkey", "Ctrl+Alt+J", "Ctrl+Alt+J", "Ctrl+Alt+M", "Ctrl+Shift+F12", "Off");
 
+        public readonly Setting Cloud = new Setting("Cloud sessions", "Off", "Off", "On");
+
+        // Tells whether to follow cloud sessions
+        public bool IsCloudOn
+        {
+            get { return Cloud.Value == "On"; }
+        }
+
         // Tells whether the mascots stand at the left end of the taskbar
         public bool IsLeft
         {
@@ -63,7 +71,7 @@ namespace ClaudeMascot
         // Lists the settings in the order of the menu
         public Setting[] All
         {
-            get { return new[] { Side, Size, Sound, Cheer, Volume, Rest, Weather, Break, Hotkey }; }
+            get { return new[] { Side, Size, Sound, Cheer, Volume, Rest, Weather, Break, Hotkey, Cloud }; }
         }
 
         // Gets the size, 1 for 100%

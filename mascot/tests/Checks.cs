@@ -44,6 +44,7 @@ namespace ClaudeMascot
             CheckFocus();
             CheckLinks();
             CheckClaudeApps();
+            CheckCloud();
             CheckHandback();
             CheckSky();
             CheckCloudOverSun();
@@ -323,6 +324,57 @@ namespace ClaudeMascot
             Equal("nothing open starts the desktop app", "claude://claude.ai/new", choose(new[] { "chrome.exe" }, all));
             Equal("nothing open and no desktop app", "vscode://anthropic.claude-code/open", choose(new string[0], onlyEditor));
             Equal("no app at all", "", choose(new string[0], none));
+        }
+
+        // Reads the news of cloud sessions, and refuses what others may write
+        // Input: none
+        // Output: none
+        private static void CheckCloud()
+        {
+            Func<string, string> wrap = text => "{\"id\":\"mD8TSBx4eTUb\",\"time\":1767225600,\"event\":\"message\",\"message\":\"" + text.Replace("\t", "\\t") + "\"}";
+            Func<string, bool> isRefused = text => CloudNews.FromJson(wrap(text)) == null;
+            const string start = "1\t1767225600000000100\tUserPromptSubmit\tcse_013dvZZ\t\tweb-shop";
+            CloudNews news = CloudNews.FromJson(wrap(start));
+            Sessions sessions = new Sessions();
+            Sessions restarted = new Sessions();
+            Status status;
+
+            Equal("no news in a sign of life", null, CloudNews.FromJson("{\"id\":\"a\",\"time\":1767225600,\"event\":\"keepalive\"}"));
+            Equal("no news in nonsense", null, CloudNews.FromJson("<html>"));
+            Equal("no news in a list", null, CloudNews.FromJson("[1]"));
+            Equal("other version", true, isRefused(start.Replace("1\t176", "2\t176")));
+            Equal("unknown event", true, isRefused(start.Replace("UserPromptSubmit", "Format")));
+            Equal("strange session", true, isRefused(start.Replace("cse_", "cse_/../")));
+            Equal("missing field", true, isRefused("1\t1767225600000000100\tStop\tcse_013dvZZ\t"));
+            Equal("broken order", true, isRefused(start.Replace("0100\t", "x\t")));
+            Equal("cloud news is read", true, news != null);
+            if (news == null)
+            {
+                return;
+            }
+            Equal("number of the message", "mD8TSBx4eTUb", news.Id);
+            Equal("time of the message", Start, news.Time);
+            Equal("order in ticks", Start.Ticks + 1, news.Hook.Order);
+            Equal("long folder", 60, CloudNews.FromJson(wrap(start + new string('x', 500))).Hook.Folder.Length);
+            sessions.Apply(news.Hook, news.Time);
+            status = Current(sessions, Start.AddMinutes(20));
+            Equal("cloud session works", Mood.Working, status.Mood);
+            Equal("cloud session is marked", true, status.IsCloud);
+            Equal("cloud session types", Work.Type, status.Work);
+            Equal("link of a cloud session", "https://claude.ai/code/session_013dvZZ", status.Link);
+            Equal("name of a cloud session", "web-shop (cloud)", status.Name);
+            sessions.Apply(CloudNews.FromJson(wrap(start.Replace("0100\t", "0200\t").Replace("UserPromptSubmit", "PreToolUse").Replace("\t\t", "\tAskUserQuestion\t"))).Hook, Start.AddMinutes(21));
+            Equal("cloud session waits", Mood.Waiting, Current(sessions, Start.AddMinutes(22)).Mood);
+            Equal("cloud question", "Claude has a question", Current(sessions, Start.AddMinutes(22)).Question);
+            restarted.Restore(sessions.ToText(), (app, since) => app == Sessions.CloudApp);
+            Equal("cloud session after a restart", true, Current(restarted, Start.AddMinutes(23)).IsCloud);
+            sessions.Apply(CloudNews.FromJson(wrap(start.Replace("0100\t", "0300\t").Replace("UserPromptSubmit", "Stop"))).Hook, Start.AddMinutes(24));
+            Equal("cloud session is done", Mood.Done, Current(sessions, Start.AddMinutes(24)).Mood);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "local", 1), Start.AddMinutes(25));
+            sessions.ForgetCloud();
+            Equal("only cloud sessions are forgotten", "app", string.Join(" ", sessions.List(Start.AddMinutes(25), (app, since) => true).Select(item => item.Name)));
+            Equal("a session on this PC", false, new Status { App = 77 }.IsCloud);
+            Equal("cloud is off at first", "Off", new Settings().Cloud.Value);
         }
 
         // Builds the link that opens exactly one session, from trusted parts only
