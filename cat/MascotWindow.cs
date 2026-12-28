@@ -22,6 +22,8 @@ namespace ClaudeCat
         private const double GreetSeconds = 1.6;
         private const int MostSessions = 5;
         private const int AgentsOverlap = 12;
+        // Room for the text above a single small mascot
+        private const int LeastWidth = 400;
         private const int DragThreshold = 4;
         private static readonly string PlaceFile = Path.Combine(Log.Folder, "place.txt");
         private readonly Sessions sessions = new Sessions();
@@ -210,12 +212,13 @@ namespace ClaudeCat
         {
             double seconds = clock.Elapsed.TotalSeconds;
             List<Status> shown = sessions.Visible(DateTime.UtcNow, MostSessions);
-            float scale = GetScale();
+            float screenScale = GetScale();
+            float scale = screenScale * MascotArt.Zoom;
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            int width = shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents));
+            int width = Math.Max(LeastWidth, shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents)));
             Size size = new Size((int)Math.Ceiling(width * scale), (int)Math.Ceiling(MascotArt.Height * scale));
-            double place = Math.Max(0, Math.Min(fromRight, (area.Width - size.Width) / scale));
-            Point position = new Point(area.Right - size.Width - (int)(place * scale), area.Bottom - size.Height);
+            double place = Math.Max(0, Math.Min(fromRight, (area.Width - size.Width) / screenScale));
+            Point position = new Point(area.Right - size.Width - (int)(place * screenScale), area.Bottom - size.Height);
             bool isAsleep = false;
             float x = width;
 

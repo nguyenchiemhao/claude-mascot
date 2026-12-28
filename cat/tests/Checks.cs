@@ -224,7 +224,7 @@ namespace ClaudeCat
                 graphics.ResetTransform();
                 graphics.TranslateTransform(poses.Length * MascotArt.Width, 0);
                 MascotArt.DrawAgents(graphics, 5, 1.2);
-                MascotArt.DrawBubble(graphics, "Claude-Cat, 5 agents", 80, 200);
+                MascotArt.DrawBubble(graphics, "5 agents", 80, 200);
                 sheet.Save(path, ImageFormat.Png);
             }
         }

@@ -7,11 +7,12 @@ namespace ClaudeCat
 {
     // Draws the Claude mascot out of blocks, as it looks in the terminal.
     // The origin is on the ground under its middle, y grows downward, and one
-    // unit is one pixel at 100% scale.
+    // unit is Zoom pixels at 100% scale.
     internal static class MascotArt
     {
         public const int Width = 124;
         public const int Height = 150;
+        public const float Zoom = 0.5f;
         private const int MostAgentsDrawn = 4;
         private const float AgentScale = 0.42f;
         private const float AgentWidth = 40;
@@ -142,7 +143,7 @@ namespace ClaudeCat
             }
             if (count > drawn)
             {
-                DrawLabel(graphics, "+" + (count - drawn), new RectangleF(drawn * AgentWidth - 32, Ground - 58, 28, 18));
+                DrawLabel(graphics, "+" + (count - drawn), new RectangleF(drawn * AgentWidth - 44, Ground - 82, 44, 36));
             }
         }
 
@@ -155,9 +156,9 @@ namespace ClaudeCat
 
             using (Font font = CreateFont())
             {
-                width = Math.Min(areaWidth - 4, graphics.MeasureString(text, font).Width + 14);
+                width = Math.Min(areaWidth - 4, graphics.MeasureString(text, font).Width + 28);
             }
-            DrawLabel(graphics, text, new RectangleF(Math.Max(2, Math.Min(middle - width / 2, areaWidth - 2 - width)), 34, width, 22));
+            DrawLabel(graphics, text, new RectangleF(Math.Max(2, Math.Min(middle - width / 2, areaWidth - 2 - width)), 30, width, 44));
         }
 
         // Prepares smooth drawing from a point on the ground
@@ -356,7 +357,7 @@ namespace ClaudeCat
             using (Font font = CreateFont())
             using (StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
             using (Brush ink = new SolidBrush(Ink))
-            using (Pen line = new Pen(Ink, 1.5f))
+            using (Pen line = new Pen(Ink, 1.5f / Zoom))
             {
                 graphics.FillRectangle(Brushes.White, box);
                 graphics.DrawRectangle(line, box.X, box.Y, box.Width, box.Height);
@@ -364,12 +365,12 @@ namespace ClaudeCat
             }
         }
 
-        // Creates the font of all labels
+        // Creates the font of all labels, readable at any zoom
         // Input: none
         // Output: font that the caller disposes
         private static Font CreateFont()
         {
-            return new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel);
+            return new Font("Segoe UI", 12 / Zoom, FontStyle.Bold, GraphicsUnit.Pixel);
         }
 
         // Swings between -1 and 1
