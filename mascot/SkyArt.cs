@@ -11,6 +11,10 @@ namespace ClaudeMascot
         // Room above the mascots
         public const int Height = 66;
         private const float WireTop = 58;
+        // A leaf or a blossom takes twice as long as a snowflake
+        private const double SeasonSeconds = 16;
+        private const double BirdFlightSeconds = 20;
+        private const double BirdSeconds = 35;
         private static readonly Color DarkCloud = Color.FromArgb(150, 160, 178);
         private static readonly Color Ink = Color.FromArgb(38, 30, 28);
         private static readonly Color Gold = Color.FromArgb(255, 200, 40);
@@ -23,6 +27,7 @@ namespace ClaudeMascot
         public static void Draw(Graphics graphics, float width, float height, Sky sky, double time)
         {
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            DrawSeason(graphics, width, height, sky, time);
             if (!sky.IsDay)
             {
                 DrawStars(graphics, width, time);
@@ -37,7 +42,6 @@ namespace ClaudeMascot
             {
                 DrawWeather(graphics, width, height, sky, time);
             }
-            DrawSeason(graphics, width, height, sky, time);
             DrawHoliday(graphics, width, height, sky.Holiday, time);
         }
 
@@ -216,22 +220,145 @@ namespace ClaudeMascot
             }
         }
 
-        // Draws petals in spring and leaves in autumn, unless rain or snow falls
+        // Draws what belongs to the season, fewer and slower than the weather:
+        // blossoms, birds, leaves or a cold wind
         // Input: graphics, size of the area, sky, time
         // Output: none
         private static void DrawSeason(Graphics graphics, float width, float height, Sky sky, double time)
         {
-            if (sky.Weather >= Weather.Rain)
-            {
-                return;
-            }
             if (sky.Season == Season.Spring)
             {
-                DrawFalling(graphics, width, height, 6, 9, time, (target, i) => DrawPetal(target, Color.FromArgb(255, 170, 200)));
+                DrawFalling(graphics, width, height, 5, SeasonSeconds, time, (target, i) => DrawBlossom(target, i));
             }
             if (sky.Season == Season.Autumn)
             {
-                DrawFalling(graphics, width, height, 6, 8, time, (target, i) => DrawLeaf(target, i % 2 == 0 ? Color.FromArgb(225, 120, 40) : Color.FromArgb(200, 70, 40)));
+                DrawFalling(graphics, width, height, 5, SeasonSeconds, time, (target, i) => DrawLeaf(target, i % 2 == 0 ? Color.FromArgb(225, 120, 40) : Color.FromArgb(200, 70, 40)));
+            }
+            if (sky.Season == Season.Winter)
+            {
+                DrawWind(graphics, width, height, time);
+            }
+            if (sky.IsIcy)
+            {
+                DrawFalling(graphics, width, height, 4, SeasonSeconds, time, (target, i) => DrawCrystal(target, 7 + i % 2 * 2));
+            }
+            if (sky.HasBirds)
+            {
+                DrawBirds(graphics, width, time);
+            }
+        }
+
+        // Draws a whole blossom or a single petal
+        // Input: graphics, number of the thing
+        // Output: none
+        private static void DrawBlossom(Graphics graphics, int number)
+        {
+            Color pink = Color.FromArgb(255, 170, 200);
+
+            if (number % 2 != 0)
+            {
+                DrawPetal(graphics, pink);
+                return;
+            }
+            using (Brush petal = new SolidBrush(pink))
+            using (Brush heart = new SolidBrush(Gold))
+            using (Pen line = new Pen(Ink, 1.5f))
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    graphics.RotateTransform(72);
+                    graphics.FillEllipse(petal, 1, -4, 9, 8);
+                    graphics.DrawEllipse(line, 1, -4, 9, 8);
+                }
+                graphics.FillEllipse(heart, -3, -3, 6, 6);
+            }
+        }
+
+        // Draws a crystal of ice with six arms
+        // Input: graphics, length of an arm
+        // Output: none
+        private static void DrawCrystal(Graphics graphics, float size)
+        {
+            // The dark line below shows the crystal on white.
+            using (Pen edge = new Pen(Color.FromArgb(90, 140, 200), 4) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (Pen ice = new Pen(Color.FromArgb(225, 242, 255), 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                foreach (Pen pen in new[] { edge, ice })
+                {
+                    for (int i = 0; i < 6; i++)
+                    {
+                        graphics.RotateTransform(60);
+                        graphics.DrawLine(pen, 0, 0, size, 0);
+                        graphics.DrawLine(pen, size * 0.55f, 0, size * 0.85f, -size * 0.3f);
+                        graphics.DrawLine(pen, size * 0.55f, 0, size * 0.85f, size * 0.3f);
+                    }
+                }
+            }
+        }
+
+        // Draws slow gusts of wind that end in a curl
+        // Input: graphics, size of the area, time
+        // Output: none
+        private static void DrawWind(Graphics graphics, float width, float height, double time)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                float phase = Phase(time / SeasonSeconds, i);
+                float x = phase * (width + 120) - 100;
+                float y = height * (0.42f + i * 0.2f) + MascotArt.Wave(time + i, 7) * 5;
+                int alpha = (int)(190 * Math.Sin(phase * Math.PI));
+
+                using (Pen gust = new Pen(Color.FromArgb(alpha, 150, 185, 220), 3) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                {
+                    graphics.DrawBezier(gust, x, y, x + 25, y - 7, x + 45, y + 7, x + 72, y);
+                    graphics.DrawArc(gust, x + 62, y - 16, 16, 16, 90, -240);
+                    graphics.DrawBezier(gust, x + 18, y + 10, x + 32, y + 5, x + 46, y + 14, x + 60, y + 9);
+                }
+            }
+        }
+
+        // Draws a small flock that crosses the sky now and then
+        // Input: graphics, width, time
+        // Output: none
+        private static void DrawBirds(Graphics graphics, float width, double time)
+        {
+            float x = (float)(time % BirdSeconds / BirdFlightSeconds) * (width + 120) - 20;
+
+            for (int i = 0; i < 3; i++)
+            {
+                GraphicsState state = graphics.Save();
+
+                // One leads, the others follow on both sides.
+                graphics.TranslateTransform(x - (i + 1) / 2 * 30, 62 + (i == 1 ? -15 : i * 7) + MascotArt.Wave(time + i, 5) * 4);
+                DrawBird(graphics, MascotArt.Wave(time + i * 0.2, 0.9));
+                graphics.Restore(state);
+            }
+        }
+
+        // Draws one bird that flies to the right
+        // Input: graphics, wing (-1 down, 1 up)
+        // Output: none
+        private static void DrawBird(Graphics graphics, float wing)
+        {
+            PointF[] tail = { new PointF(-7, -1), new PointF(-16, -5), new PointF(-14, 3) };
+            PointF[] beak = { new PointF(9, -3), new PointF(15, 0), new PointF(8, 2) };
+            PointF[] feathers = { new PointF(-5, -1), new PointF(-4, -1 - wing * 14), new PointF(5, -1) };
+
+            using (Brush body = new SolidBrush(Color.FromArgb(120, 190, 240)))
+            using (Brush dark = new SolidBrush(Color.FromArgb(60, 130, 200)))
+            using (Brush orange = new SolidBrush(Color.FromArgb(255, 160, 40)))
+            using (Brush eye = new SolidBrush(Ink))
+            using (Pen line = new Pen(Ink, 1.8f) { LineJoin = LineJoin.Round })
+            {
+                graphics.FillPolygon(dark, tail);
+                graphics.DrawPolygon(line, tail);
+                graphics.FillPolygon(orange, beak);
+                graphics.DrawPolygon(line, beak);
+                graphics.FillEllipse(body, -10, -6, 21, 12);
+                graphics.DrawEllipse(line, -10, -6, 21, 12);
+                graphics.FillEllipse(eye, 5, -3, 3, 3);
+                graphics.FillPolygon(dark, feathers);
+                graphics.DrawPolygon(line, feathers);
             }
         }
 
@@ -246,8 +373,8 @@ namespace ClaudeMascot
                 GraphicsState state = graphics.Save();
                 float phase = Phase(time / seconds, i);
 
-                graphics.TranslateTransform(Spread(i) * width + MascotArt.Wave(time + i, 3.5) * 9, 48 + phase * (height - 54));
-                graphics.RotateTransform((float)(time * 40 + i * 70) % 360);
+                graphics.TranslateTransform(Spread(i) * width + MascotArt.Wave(time + i, seconds / 2) * 9, 48 + phase * (height - 54));
+                graphics.RotateTransform((float)(time * 280 / seconds + i * 70) % 360);
                 draw(graphics, i);
                 graphics.Restore(state);
             }

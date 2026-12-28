@@ -46,11 +46,12 @@ doing on this PC.
   the session.
 - Sessions and their times survive a restart of the mascot.
 - A sky stands above the mascots, and the mouse goes through it: sun by day, moon
-  and stars by night (6:00 to 18:00), petals in spring, leaves in autumn, snow in
-  winter. Holidays bring their own things: New Year, Tet, Valentine, 30 April,
+  and stars by night (6:00 to 18:00). Each season adds something slow: blossoms in
+  spring, birds on summer days, leaves in autumn, a cold wind with a few ice crystals
+  in winter (only the wind above 18 °C). Holidays bring their own things: New Year, Tet, Valentine, 30 April,
   2 September, Mid-Autumn, Halloween and Christmas.
-- The mascots dress for that sky: an umbrella in the rain, a scarf in the snow or at
-  18 °C and below, sunglasses in the sun (with real weather, or in summer).
+- The mascots dress for that sky: an umbrella in the rain, a scarf in the snow, at
+  18 °C and below or in winter without real weather, sunglasses in the sun (with real weather, or in summer).
 - After 90 minutes at the PC a mascot stretches and asks you to take a break, for 30
   seconds and again every 15 minutes. Five minutes without mouse and keyboard count as
   a break. It makes no sound, and stays away in the focus mode.

@@ -174,6 +174,18 @@ namespace ClaudeMascot
         // Real temperature, null when the weather is not real
         public int? Temperature;
 
+        // Tells whether ice drifts in the wind of winter
+        public bool IsIcy
+        {
+            get { return Season == Season.Winter && (Temperature == null || Temperature <= Cold); }
+        }
+
+        // Tells whether birds fly
+        public bool HasBirds
+        {
+            get { return Season == Season.Summer && IsDay && Weather <= Weather.Cloudy; }
+        }
+
         // What suits this weather
         public Gear Gear
         {
@@ -181,7 +193,7 @@ namespace ClaudeMascot
             {
                 Gear gear = IsRainy ? Gear.Umbrella : Gear.None;
 
-                if (Weather == Weather.Snow || Temperature <= Cold)
+                if (Weather == Weather.Snow || Temperature <= Cold || IsIcy)
                 {
                     gear |= Gear.Scarf;
                 }
@@ -221,7 +233,7 @@ namespace ClaudeMascot
         {
             Sky sky = new Sky { Time = time, Season = (Season)(time.Month % 12 / 3), Holiday = HolidayOn(time) };
 
-            if (option == "Snow" || (option == BySeason && sky.Season == Season.Winter))
+            if (option == "Snow")
             {
                 sky.Weather = Weather.Snow;
             }

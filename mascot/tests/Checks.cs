@@ -336,7 +336,7 @@ namespace ClaudeMascot
             WeatherReport coldRain = new WeatherReport { Weather = Weather.Rain, Temperature = 12 };
 
             Equal("umbrella in the rain", Gear.Umbrella, Sky.At(noon, "Rain", null).Gear);
-            Equal("umbrella in a storm", Gear.Umbrella, new Sky { Time = noon, Weather = Weather.Storm }.Gear);
+            Equal("umbrella in a storm", Gear.Umbrella, new Sky { Time = noon, Weather = Weather.Storm, Season = Season.Spring }.Gear);
             Equal("scarf in the snow", Gear.Scarf, Sky.At(noon, "Snow", null).Gear);
             Equal("cold rain", Gear.Umbrella | Gear.Scarf, Sky.At(noon, "Hanoi", coldRain).Gear);
             Equal("shades in real sun", Gear.Shades, Sky.At(noon, "Hanoi", sun).Gear);
@@ -420,7 +420,16 @@ namespace ClaudeMascot
         {
             WeatherReport report = WeatherReport.FromJson("{\"current\":{\"temperature_2m\":23.6,\"weather_code\":63}}");
 
-            Equal("winter snow", Weather.Snow, Sky.At(new DateTime(2026, 1, 10, 9, 0, 0), Sky.BySeason, null).Weather);
+            Equal("a calm winter", Weather.Clear, Sky.At(new DateTime(2026, 1, 10, 9, 0, 0), Sky.BySeason, null).Weather);
+            Equal("scarf in winter", Gear.Scarf, Sky.At(new DateTime(2026, 1, 10, 9, 0, 0), Sky.BySeason, null).Gear);
+            Equal("no scarf in a warm winter", Gear.Shades, Sky.At(new DateTime(2026, 1, 10, 9, 0, 0), "Hanoi", new WeatherReport { Weather = Weather.Clear, Temperature = 25 }).Gear);
+            Equal("ice in winter", true, Sky.At(new DateTime(2026, 1, 10), Sky.BySeason, null).IsIcy);
+            Equal("no ice in a warm winter", false, Sky.At(new DateTime(2026, 1, 10), "Hanoi", new WeatherReport { Temperature = 25 }).IsIcy);
+            Equal("no ice in summer", false, Sky.At(new DateTime(2026, 7, 10), Sky.BySeason, null).IsIcy);
+            Equal("birds in summer", true, Sky.At(new DateTime(2026, 7, 10, 9, 0, 0), Sky.BySeason, null).HasBirds);
+            Equal("birds sleep at night", false, Sky.At(new DateTime(2026, 7, 10, 21, 0, 0), Sky.BySeason, null).HasBirds);
+            Equal("birds stay away from rain", false, Sky.At(new DateTime(2026, 7, 10, 9, 0, 0), "Rain", null).HasBirds);
+            Equal("no birds in autumn", false, Sky.At(new DateTime(2026, 10, 10, 9, 0, 0), Sky.BySeason, null).HasBirds);
             Equal("summer sun", Weather.Clear, Sky.At(new DateTime(2026, 7, 10, 9, 0, 0), Sky.BySeason, null).Weather);
             Equal("spring", Season.Spring, Sky.At(new DateTime(2026, 3, 1), Sky.BySeason, null).Season);
             Equal("autumn", Season.Autumn, Sky.At(new DateTime(2026, 11, 30), Sky.BySeason, null).Season);
@@ -861,7 +870,7 @@ namespace ClaudeMascot
                 Sky sky = new Sky
                 {
                     Time = new DateTime(2026, 1, 1, i % 2 == 0 ? 9 : 21, 0, 0),
-                    Season = i == 6 ? Season.Spring : i == 7 ? Season.Autumn : Season.Summer,
+                    Season = i == 6 ? Season.Spring : i == 7 ? Season.Autumn : i == 8 ? Season.Winter : Season.Summer,
                     Weather = isWeather && i < weathers.Length ? weathers[i] : Weather.Clear,
                     Holiday = isWeather ? Holiday.None : holidays[i - 8],
                 };
