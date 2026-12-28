@@ -52,6 +52,7 @@ namespace ClaudeMascot
             CheckDoneSound();
             CheckQuestions();
             CheckCat();
+            CheckBubbleJump();
             CheckSun();
             if (args.Length > 0)
             {
@@ -374,8 +375,8 @@ namespace ClaudeMascot
 
             sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
             sessions.Apply(asked, Start);
-            Equal("shows the question", "app: Which colour?", Current(sessions, Start.AddSeconds(9)).News);
-            Equal("only for ten seconds", "", Current(sessions, Start.AddSeconds(11)).News);
+            Equal("shows the question", "app: Which colour?", Current(sessions, Start.AddSeconds(4)).News);
+            Equal("only for five seconds", "", Current(sessions, Start.AddSeconds(6)).News);
             Equal("keeps the question for the mouse", "Which colour?", Current(sessions, Start.AddMinutes(5)).Question);
             Equal("goes on waving", Mood.Waiting, Current(sessions, Start.AddMinutes(5)).Mood);
             Equal("does not save the question", false, sessions.ToText().Contains("colour"));
@@ -388,10 +389,10 @@ namespace ClaudeMascot
             Equal("not before the end of the turn", "", Current(sessions, Start.AddMinutes(9)).Question);
             sessions.Apply(Create("Stop", "", "", "", "s", 7), end);
             Equal("says what is done", "app, done in 12m 00s", Current(sessions, end.AddSeconds(2)).News);
-            Equal("then asks what is next", "app: Push it?", Current(sessions, end.AddSeconds(20)).News);
-            Equal("the label leaves before the party ends", "", Current(sessions, end.AddSeconds(12)).News);
-            Equal("asks for ten seconds", "app: Push it?", Current(sessions, end.AddSeconds(24)).News);
-            Equal("stays quiet later", "", Current(sessions, end.AddSeconds(26)).News);
+            Equal("then asks what is next", "app: Push it?", Current(sessions, end.AddSeconds(16)).News);
+            Equal("the label leaves before the party ends", "", Current(sessions, end.AddSeconds(6)).News);
+            Equal("asks for five seconds", "app: Push it?", Current(sessions, end.AddSeconds(19)).News);
+            Equal("stays quiet later", "", Current(sessions, end.AddSeconds(21)).News);
             Equal("but still knows the question", "Push it?", Current(sessions, end.AddMinutes(2)).Question);
             Equal("gives up after half an hour", "", Current(sessions, end.AddMinutes(31)).Question);
             sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 8), end.AddMinutes(3));
@@ -401,6 +402,32 @@ namespace ClaudeMascot
             sessions.Apply(Create("PreToolUse", "Read", "", "a", "s", 11), end.AddMinutes(4));
             sessions.Apply(Create("Stop", "", "", "", "s", 12), end.AddMinutes(4));
             Equal("not done while an agent works", "", Current(sessions, end.AddMinutes(4)).News);
+        }
+
+        // Lets the text jump with the mascot, but never out of the picture
+        // Input: none
+        // Output: none
+        private static void CheckBubbleJump()
+        {
+            Equal("top of a jump", 30.0, Math.Round(MascotArt.LiftOf(Pose.Jump, 0.275), 1));
+            Equal("begging jumps, too", 24.0, Math.Round(MascotArt.LiftOf(Pose.Beg, 0.175), 1));
+            Equal("sitting stays down", 0f, MascotArt.LiftOf(Pose.Sit, 0.275));
+            Equal("text jumps along", 20, TopOfBubble("Hi!", 0) - TopOfBubble("Hi!", 20));
+            Equal("long text stays inside", true, TopOfBubble(new string('x', 200), 30) >= 0);
+            Equal("long text keeps its frame", TopOfBubble(new string('x', 200), 0), TopOfBubble(new string('x', 200), 30));
+        }
+
+        // Finds the upper edge of a bubble
+        // Input: text, height of the jump
+        // Output: first row that is not empty
+        private static int TopOfBubble(string text, float lift)
+        {
+            using (Bitmap picture = new Bitmap(400, 180))
+            using (Graphics graphics = Graphics.FromImage(picture))
+            {
+                MascotArt.DrawBubble(graphics, text, 200, 400, lift);
+                return Enumerable.Range(0, 180).First(y => picture.GetPixel(200, y).A > 128);
+            }
         }
 
         // Lets the cat come, play, sleep and leave

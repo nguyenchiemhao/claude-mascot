@@ -150,7 +150,7 @@ namespace ClaudeMascot
                     DrawAlert(graphics, time);
                     break;
                 case Pose.Beg:
-                    stance.Lift = Math.Abs(Wave(time, 0.7)) * 24;
+                    stance.Lift = LiftOf(pose, time);
                     stance.LeftArm = -50 + Wave(time, 0.35) * 28;
                     stance.RightArm = -50 - Wave(time, 0.35) * 28;
                     DrawShadow(graphics, stance.Lift);
@@ -169,7 +169,7 @@ namespace ClaudeMascot
                     break;
                 case Pose.Jump:
                     stance.Eyes = Eyes.Happy;
-                    stance.Lift = Math.Abs(Wave(time, 1.1)) * 30;
+                    stance.Lift = LiftOf(pose, time);
                     stance.LeftArm = stance.RightArm = -45;
                     DrawShadow(graphics, stance.Lift);
                     DrawSparkles(graphics, time);
@@ -557,10 +557,29 @@ namespace ClaudeMascot
             }
         }
 
+        // Tells how high a mascot jumps
+        // Input: pose, time
+        // Output: height, 0 on the ground
+        public static float LiftOf(Pose pose, double time)
+        {
+            switch (pose)
+            {
+                case Pose.Jump:
+                    return Math.Abs(Wave(time, 1.1)) * 30;
+                case Pose.Beg:
+                    return Math.Abs(Wave(time, 0.7)) * 24;
+                case Pose.ClapLeft:
+                case Pose.ClapRight:
+                    return Math.Abs(Wave(time, 1.4)) * 10;
+                default:
+                    return 0;
+            }
+        }
+
         // Draws a speech bubble at the top of the area, in two lines when it must
-        // Input: graphics, text, wanted middle, width of the whole area
+        // Input: graphics, text, wanted middle, width of the whole area, height of the jump
         // Output: none
-        public static void DrawBubble(Graphics graphics, string text, float middle, float areaWidth)
+        public static void DrawBubble(Graphics graphics, string text, float middle, float areaWidth, float lift)
         {
             float wanted;
             float width;
@@ -572,7 +591,7 @@ namespace ClaudeMascot
             }
             width = Math.Min(areaWidth - 4, wanted);
             height = wanted > width ? 74 : 44;
-            DrawLabel(graphics, text, new RectangleF(Math.Max(2, Math.Min(middle - width / 2, areaWidth - 2 - width)), 75 - height, width, height));
+            DrawLabel(graphics, text, new RectangleF(Math.Max(2, Math.Min(middle - width / 2, areaWidth - 2 - width)), Math.Max(1, 75 - height - lift), width, height));
         }
 
         // Prepares smooth drawing from a point on the ground
@@ -933,7 +952,7 @@ namespace ClaudeMascot
             stance.Eyes = Eyes.Happy;
             stance.Gaze = PointF.Empty;
             stance.X = side * 13 * reach;
-            stance.Lift = reach * 10;
+            stance.Lift = LiftOf(Pose.ClapLeft, time);
             stance.LeftArm = side < 0 ? -20 : -45;
             stance.RightArm = side > 0 ? -20 : -45;
             graphics.TranslateTransform(stance.X, 0);

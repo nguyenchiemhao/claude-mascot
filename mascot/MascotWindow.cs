@@ -24,7 +24,7 @@ namespace ClaudeMascot
         // Room for the text above a single small mascot, and for a question
         private const int LeastWidth = 400;
         private const int QuestionWidth = 640;
-        private const double BubbleSeconds = 4;
+        private const double BubbleSeconds = 2.5;
         private const int DragThreshold = 4;
         private static readonly string PlaceFile = Path.Combine(Log.Folder, "place.txt");
         private static readonly string DayFile = Path.Combine(Log.Folder, "day.txt");
@@ -51,8 +51,8 @@ namespace ClaudeMascot
         private Point framePosition;
         private float frameScale = 1;
         private int frameWidth;
-        // What the mascots say on their own: the middle of each, and its text
-        private readonly List<KeyValuePair<float, string>> bubbles = new List<KeyValuePair<float, string>>();
+        // What the mascots say on their own: the middle, the jump and the text of each
+        private readonly List<Tuple<float, float, string>> bubbles = new List<Tuple<float, float, string>>();
         // When the mascot last had something to do
         private double lastBusy;
 
@@ -385,8 +385,8 @@ namespace ClaudeMascot
                     {
                         x -= MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count);
                         isAsleep = DrawSession(graphics, status, new PointF(position.X + x * scale, position.Y), x, scale, seconds, gear, status == reminder);
-                        AddBubble(x + MascotArt.Width / 2f, IsFocusOn ? "" : status.News);
-                        AddBubble(x + MascotArt.Width / 2f, status == reminder ? MascotArt.Describe(breaks.Worked) + " of work. Take a break!" : "");
+                        AddBubble(x + MascotArt.Width / 2f, status.Lift, IsFocusOn ? "" : status.News);
+                        AddBubble(x + MascotArt.Width / 2f, 0, status == reminder ? MascotArt.Describe(breaks.Worked) + " of work. Take a break!" : "");
                     }
                     graphics.ResetTransform();
                     graphics.ScaleTransform(scale, scale);
@@ -409,15 +409,17 @@ namespace ClaudeMascot
         private bool DrawSession(Graphics graphics, Status status, PointF corner, float x, float scale, double seconds, Gear gear, bool isReminder)
         {
             Pose pose;
+            // Two that clap hands must move together.
+            double time = status.Clap != 0 ? seconds : seconds + x * 0.01;
 
             status.IsUrgent &= !IsFocusOn;
             pose = habits.Next(status, seconds, DateTime.Now.Hour);
             pose = isReminder ? Pose.Stretch : pose;
+            status.Lift = MascotArt.LiftOf(pose, time);
             graphics.ResetTransform();
             graphics.ScaleTransform(scale, scale);
             graphics.TranslateTransform(x, 0);
-            // Two that clap hands must move together.
-            MascotArt.Draw(graphics, pose, status.Clap != 0 ? seconds : seconds + x * 0.01, LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear);
+            MascotArt.Draw(graphics, pose, time, LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear);
             if (status.IsParty && !IsFocusOn)
             {
                 MascotArt.DrawConfetti(graphics, seconds);
@@ -444,13 +446,13 @@ namespace ClaudeMascot
         }
 
         // Remembers what a mascot says in this frame
-        // Input: its middle, text or empty
+        // Input: its middle, height of its jump, text or empty
         // Output: none
-        private void AddBubble(float middle, string text)
+        private void AddBubble(float middle, float lift, string text)
         {
             if (text != "")
             {
-                bubbles.Add(new KeyValuePair<float, string>(middle, text));
+                bubbles.Add(Tuple.Create(middle, lift, text));
             }
         }
 
@@ -469,16 +471,16 @@ namespace ClaudeMascot
             {
                 if (bubbles.Count > 0)
                 {
-                    KeyValuePair<float, string> bubble = bubbles[(int)(clock.Elapsed.TotalSeconds / BubbleSeconds) % bubbles.Count];
+                    Tuple<float, float, string> bubble = bubbles[(int)(clock.Elapsed.TotalSeconds / BubbleSeconds) % bubbles.Count];
 
-                    MascotArt.DrawBubble(graphics, bubble.Value, bubble.Key, frameWidth);
+                    MascotArt.DrawBubble(graphics, bubble.Item3, bubble.Item1, frameWidth, bubble.Item2);
                 }
                 return;
             }
             text = clock.Elapsed.TotalSeconds < greetUntil ? "Hi!" : Describe(status, agent);
             if (text != "")
             {
-                MascotArt.DrawBubble(graphics, text, middle, frameWidth);
+                MascotArt.DrawBubble(graphics, text, middle, frameWidth, agent == null ? status.Lift : 0);
             }
         }
 

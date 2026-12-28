@@ -73,6 +73,9 @@ namespace ClaudeMascot
         // What Claude wants to know from the user, empty when it wants nothing
         public string Question = "";
 
+        // Height of the jump in the current frame
+        public float Lift = 0;
+
         // True while the news is fresh enough to show it unasked
         public bool IsNew = false;
 
@@ -106,7 +109,7 @@ namespace ClaudeMascot
         private static readonly TimeSpan LongWork = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan PartyTime = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan QuestionTime = TimeSpan.FromMinutes(30);
-        private static readonly TimeSpan NewsTime = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan NewsTime = TimeSpan.FromSeconds(5);
 
         // Everything known about one session
         private class Session
