@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $bin = Join-Path $PSScriptRoot 'bin'
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $options = '/nologo', '/platform:x64', '/optimize+', '/warnaserror+',
-    '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Web.Extensions.dll'
+    '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Web.Extensions.dll', '/r:System.Device.dll'
 
 New-Item -ItemType Directory -Force $bin | Out-Null
 & $csc $options "/out:$bin\Checks.exe" "$PSScriptRoot\tests\Checks.cs" `

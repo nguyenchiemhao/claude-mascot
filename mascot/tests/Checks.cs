@@ -389,7 +389,11 @@ namespace ClaudeMascot
             Equal("Halloween", Holiday.Halloween, Sky.HolidayOn(new DateTime(2026, 10, 31)));
             Equal("Valentine", Holiday.Valentine, Sky.HolidayOn(new DateTime(2027, 2, 14)));
             Equal("ordinary day", Holiday.None, Sky.HolidayOn(new DateTime(2026, 6, 10)));
-            Equal("every city has a place", true, new Settings().Weather.Options.All(option => Sky.IsFixed(option) || WeatherReport.UrlFor(option) != ""));
+            Equal("every city has a place", true, new Settings().Weather.Options.All(option => Sky.IsFixed(option) || option == Sky.Auto || WeatherReport.UrlFor(option) != ""));
+            Equal("auto can be chosen", true, new Settings().Weather.Options.Contains(Sky.Auto));
+            Equal("auto asks the service", false, Sky.IsFixed(Sky.Auto));
+            Equal("auto with news", Weather.Rain, Sky.At(new DateTime(2026, 1, 10), Sky.Auto, report).Weather);
+            Equal("auto sends only a rough place", true, WeatherReport.UrlFor(12.3456, -98.7654).Contains("?latitude=12.3&longitude=-98.8&"));
         }
 
         // Works out until when the focus mode lasts

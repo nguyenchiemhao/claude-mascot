@@ -58,7 +58,24 @@ namespace ClaudeMascot
         // Output: address, empty for an unknown city
         public static string UrlFor(string city)
         {
-            return Places.ContainsKey(city) ? "https://api.open-meteo.com/v1/forecast?" + Places[city] + "&current=temperature_2m,weather_code" : "";
+            return Places.ContainsKey(city) ? UrlForPlace(Places[city]) : "";
+        }
+
+        // Builds the address that reports the weather of a place. One decimal is about
+        // 10 km: enough for the weather, and it does not tell where the user lives.
+        // Input: latitude and longitude
+        // Output: address
+        public static string UrlFor(double latitude, double longitude)
+        {
+            return UrlForPlace(string.Format(CultureInfo.InvariantCulture, "latitude={0:0.0}&longitude={1:0.0}", latitude, longitude));
+        }
+
+        // Builds the address of the weather service
+        // Input: latitude and longitude as text
+        // Output: address
+        private static string UrlForPlace(string place)
+        {
+            return "https://api.open-meteo.com/v1/forecast?" + place + "&current=temperature_2m,weather_code";
         }
 
         // Reads the answer of the service
@@ -127,6 +144,7 @@ namespace ClaudeMascot
     internal class Sky
     {
         public const string BySeason = "By season";
+        public const string Auto = "Auto";
         public const string Off = "Off";
         private const int Sunrise = 6;
         private const int Sunset = 18;

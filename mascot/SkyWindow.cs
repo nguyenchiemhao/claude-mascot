@@ -54,12 +54,16 @@ namespace ClaudeMascot
 
         // Describes the real weather for the menu; the service asks to be named
         // Input: none
-        // Output: text, empty without a report
+        // Output: text, the problem when there is no report, empty without both
         public string Describe()
         {
             WeatherReport report = service.Current(settings.Weather.Value);
 
-            return report == null ? "" : settings.Weather.Value + ": " + report.Temperature + "\u00B0C, " + report.Weather.ToString().ToLowerInvariant() + " (Open-Meteo.com)";
+            if (report == null)
+            {
+                return service.Problem == "" ? "" : settings.Weather.Value + ": " + service.Problem;
+            }
+            return settings.Weather.Value + ": " + report.Temperature + "\u00B0C, " + report.Weather.ToString().ToLowerInvariant() + " (Open-Meteo.com)";
         }
 
         // Draws the sky over the picture of the mascots

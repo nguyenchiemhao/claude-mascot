@@ -31,7 +31,7 @@ namespace ClaudeMascot
         public readonly Setting Volume = new Setting("Volume", "Normal", "Quiet", "Normal", "Loud");
         public readonly Setting Rest = new Setting("Free time", "By the hour", "By the hour", "Coffee", "Beach", "Music", "Fishing", "Sleep");
 
-        public readonly Setting Weather = new Setting("Weather", Sky.BySeason, Sky.BySeason, "Rain", "Snow", "Hanoi", "Da Nang", "Ho Chi Minh City", "Singapore", "Tokyo", "London", "New York", Sky.Off);
+        public readonly Setting Weather = new Setting("Weather", Sky.BySeason, Sky.BySeason, Sky.Auto, "Rain", "Snow", "Hanoi", "Da Nang", "Ho Chi Minh City", "Singapore", "Tokyo", "London", "New York", Sky.Off);
 
         // Lists the settings in the order of the menu
         public Setting[] All

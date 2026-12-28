@@ -50,7 +50,8 @@ doing on this PC.
   winter. Holidays bring their own things: New Year, Tet, Valentine, 30 April,
   2 September, Mid-Autumn, Halloween and Christmas.
 - Right-click the tray icon to change:
-  - Weather: by season, always rain or snow, the real weather of a city, or off.
+  - Weather: by season, auto (the real weather where you are), always rain or snow,
+    the real weather of a city, or off.
   - Focus: no sound and no jumping for 30 minutes, 1 hour or until 18:00 (after
     that, until midnight). The mascot still waves.
   - Size: 75% to 200%.
@@ -140,9 +141,11 @@ session, tool, agent and folder name to the mascot on this PC. Prompts and
 results are not kept. Only these are saved: the open sessions
 (id, link, folder, tool names, times), the hats of your projects, the totals of the day,
 your settings and the place on the taskbar. Nothing leaves the PC, with
-one exception: if you choose a city under Weather, the mascot asks
+one exception: if you choose Auto or a city under Weather, the mascot asks
 [Open-Meteo.com](https://open-meteo.com) for its weather every 30 minutes. That
-request holds only the place of the city, but shows your IP address. The service is
+request holds only the place of the city, but shows your IP address. Auto gets the
+place from Windows, needs Location to be on in the Windows settings, and rounds it to
+about 10 km before it sends it. The place is not saved. The service is
 free for non-commercial use, and its data is under CC BY 4.0.
 
 The saved files are in `%LOCALAPPDATA%\ClaudeMascot`. Without a running mascot it ends at once.
