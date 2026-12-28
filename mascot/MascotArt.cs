@@ -133,6 +133,24 @@ namespace ClaudeMascot
                     DrawFigure(graphics, stance);
                     DrawAlert(graphics, time);
                     break;
+                case Pose.Beg:
+                    stance.Lift = Math.Abs(Wave(time, 0.7)) * 24;
+                    stance.LeftArm = -50 + Wave(time, 0.35) * 28;
+                    stance.RightArm = -50 - Wave(time, 0.35) * 28;
+                    DrawShadow(graphics, stance.Lift);
+                    DrawFigure(graphics, stance);
+                    graphics.TranslateTransform(0, -stance.Lift);
+                    DrawAlert(graphics, time);
+                    break;
+                case Pose.Scratch:
+                    DrawScratching(graphics, stance, time);
+                    break;
+                case Pose.ClapLeft:
+                    DrawClap(graphics, stance, -1, time);
+                    break;
+                case Pose.ClapRight:
+                    DrawClap(graphics, stance, 1, time);
+                    break;
                 case Pose.Jump:
                     stance.Eyes = Eyes.Happy;
                     stance.Lift = Math.Abs(Wave(time, 1.1)) * 30;
@@ -753,6 +771,58 @@ namespace ClaudeMascot
                 }
                 graphics.DrawLine(edge, hand.X, hand.Y, hand.X + 13, hand.Y - 25);
                 graphics.DrawLine(baton, hand.X, hand.Y, hand.X + 12, hand.Y - 23);
+            }
+        }
+
+        // Draws the mascot scratching its head and wondering
+        // Input: graphics, stance to change, time
+        // Output: none
+        private static void DrawScratching(Graphics graphics, Stance stance, double time)
+        {
+            float rub = Wave(time, 0.4) * 4;
+
+            stance.Gaze = new PointF(0.6f, -1);
+            stance.LeftArm = 15;
+            stance.RightArm = -60;
+            DrawFigure(graphics, stance);
+            using (Brush skin = new SolidBrush(SkinDark))
+            {
+                // The hand comes from the raised arm and lies on the head.
+                graphics.FillRectangle(skin, 14 + rub, -73, 36 - rub, 11);
+            }
+            DrawRising(graphics, "?", time);
+        }
+
+        // Draws one half of two mascots that clap hands in the middle between them
+        // Input: graphics, stance to change, side of the other one (-1 or 1), time
+        // Output: none
+        private static void DrawClap(Graphics graphics, Stance stance, int side, double time)
+        {
+            float reach = Math.Abs(Wave(time, 1.4));
+
+            stance.Eyes = Eyes.Happy;
+            stance.Gaze = PointF.Empty;
+            stance.X = side * 13 * reach;
+            stance.Lift = reach * 10;
+            stance.LeftArm = side < 0 ? -20 : -45;
+            stance.RightArm = side > 0 ? -20 : -45;
+            graphics.TranslateTransform(stance.X, 0);
+            DrawShadow(graphics, stance.Lift);
+            graphics.TranslateTransform(-stance.X, 0);
+            DrawFigure(graphics, stance);
+            if (reach > 0.9f && side > 0)
+            {
+                using (Pen spark = new Pen(Color.FromArgb(255, 200, 70), 4))
+                {
+                    for (int i = 0; i < 5; i++)
+                    {
+                        double angle = Math.PI * (1 + i / 4.0);
+                        float x = (float)Math.Cos(angle);
+                        float y = (float)Math.Sin(angle);
+
+                        graphics.DrawLine(spark, Width / 2f + x * 10, -52 + y * 10, Width / 2f + x * 20, -52 + y * 20);
+                    }
+                }
             }
         }
 

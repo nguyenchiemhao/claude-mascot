@@ -8,7 +8,9 @@ doing on this PC.
 | works | types |
 | has agents at work | directs them with a baton and a megaphone |
 | asks a question or needs permission | waves with a red "!" until you answer |
-| has finished | jumps for joy for 6 seconds |
+| has waited for you for 2 minutes | jumps and waves both arms |
+| runs one command for over 10 minutes | scratches its head; it may hang, or just be slow |
+| has finished | jumps for joy for 6 seconds; two neighbours that finish together clap hands |
 | hits an API error | shakes with crossed eyes for 20 seconds |
 | does nothing | rests as the hour suggests: coffee in the morning, the beach or fishing by day, music in the evening, sleep from 22:00 to 5:00 |
 
@@ -29,7 +31,13 @@ doing on this PC.
 - A rest lasts 60 to 100 seconds, then comes another one. A click ends it sooner.
 - When it waves because Claude needs you, a click opens the window of that
   session: the desktop app, an editor or a terminal. Any other click gets a "Hi!". Drag it along the taskbar.
-- The tray icon has "Start with Windows" and "Exit".
+- A quiet sound plays when Claude starts to wait for you, but not while the
+  mascots are hidden. The tray menu turns it off.
+- The tray menu shows the turns of the day and how long Claude worked and waited
+  for you. Sessions that run side by side are added up.
+- After you allow a command, Claude Code reports nothing until it ends. Until then
+  the mascot goes on waving, and that time counts as waiting.
+- The tray icon also has "Start with Windows" and "Exit".
 - They hide while a full-screen app is active or the PC is locked.
 
 ## Install on a PC
@@ -110,7 +118,8 @@ Claude Code.
 
 Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the event,
 session, tool, agent and folder name, and nothing leaves the PC. Prompts and
-results are not kept. Without a running mascot it ends at once.
+results are not kept. Only the totals of the day are saved, in
+`%LOCALAPPDATA%\ClaudeMascot\day.txt`. Without a running mascot it ends at once.
 
 ### Uninstall
 

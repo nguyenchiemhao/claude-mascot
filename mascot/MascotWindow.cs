@@ -25,6 +25,7 @@ namespace ClaudeMascot
         private const int LeastWidth = 400;
         private const int DragThreshold = 4;
         private static readonly string PlaceFile = Path.Combine(Log.Folder, "place.txt");
+        private static readonly string DayFile = Path.Combine(Log.Folder, "day.txt");
         private readonly Sessions sessions = new Sessions();
         private readonly Habits habits = new Habits(new Random());
         private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -53,8 +54,9 @@ namespace ClaudeMascot
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None;
             Location = Screen.PrimaryScreen.Bounds.Location;
-            fromRight = LoadPlace();
-            tray.ContextMenuStrip = AutoStart.CreateMenu();
+            double.TryParse(ReadSaved(PlaceFile), NumberStyles.Float, CultureInfo.InvariantCulture, out fromRight);
+            sessions.Today = Day.FromText(ReadSaved(DayFile));
+            tray.ContextMenuStrip = AutoStart.CreateMenu(() => sessions.Today.Describe());
             tray.Icon = DrawIcon();
             tray.Text = "Claude Mascot";
             tray.Visible = true;
@@ -163,7 +165,7 @@ namespace ClaudeMascot
             habits.Touch(clock.Elapsed.TotalSeconds);
             if (isDragged)
             {
-                SavePlace();
+                Save(PlaceFile, fromRight.ToString(CultureInfo.InvariantCulture));
             }
             else
             {
@@ -184,6 +186,7 @@ namespace ClaudeMascot
         {
             if (disposing)
             {
+                Save(DayFile, sessions.Today.ToText());
                 timer.Dispose();
                 pauses.Dispose();
                 tray.Visible = false;
@@ -203,9 +206,17 @@ namespace ClaudeMascot
             {
                 hook = HookEvent.FromText(Marshal.PtrToStringUni(data.Data, data.Size / sizeof(char)));
             }
-            if (hook != null)
+            if (hook == null)
             {
-                sessions.Apply(hook, DateTime.UtcNow);
+                return;
+            }
+            if (sessions.Apply(hook, DateTime.UtcNow) && Visible)
+            {
+                Chime.Play();
+            }
+            if (hook.Name == "Stop" || hook.Name == "SessionEnd")
+            {
+                Save(DayFile, sessions.Today.ToText());
             }
         }
 
@@ -267,7 +278,8 @@ namespace ClaudeMascot
             graphics.ResetTransform();
             graphics.ScaleTransform(scale, scale);
             graphics.TranslateTransform(x, 0);
-            MascotArt.Draw(graphics, pose, seconds + x * 0.01, LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now));
+            // Two that clap hands must move together.
+            MascotArt.Draw(graphics, pose, status.Clap != 0 ? seconds : seconds + x * 0.01, LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now));
             graphics.TranslateTransform(MascotArt.Width - AgentsOverlap, 0);
             MascotArt.DrawAgents(graphics, status.Agents, seconds);
             return pose == Pose.Sleep && status.Agents.Count == 0;
@@ -364,7 +376,7 @@ namespace ClaudeMascot
             {
                 text += ", " + status.RunningAgents + (status.RunningAgents == 1 ? " agent" : " agents");
             }
-            return text + ", " + MascotArt.Describe(status.Time);
+            return text + ", " + MascotArt.Describe(status.Time) + (status.IsStuck ? ", stuck?" : "");
         }
 
         // Gets the scale of the screen
@@ -375,36 +387,31 @@ namespace ClaudeMascot
             return Native.GetDpiForWindow(Handle) / 96f;
         }
 
-        // Reads the place from the last run
-        // Input: none
-        // Output: distance from the right edge
-        private static double LoadPlace()
+        // Reads a value from the last run
+        // Input: file
+        // Output: text, empty when there is none
+        private static string ReadSaved(string file)
         {
-            double place;
-
             try
             {
-                if (File.Exists(PlaceFile) && double.TryParse(File.ReadAllText(PlaceFile), NumberStyles.Float, CultureInfo.InvariantCulture, out place) && place >= 0)
-                {
-                    return place;
-                }
+                return File.Exists(file) ? File.ReadAllText(file) : "";
             }
             catch (IOException error)
             {
                 Log.Write(error.ToString());
+                return "";
             }
-            return 0;
         }
 
-        // Remembers the place for the next run
-        // Input: none
+        // Remembers a value for the next run
+        // Input: file, text
         // Output: none
-        private void SavePlace()
+        private static void Save(string file, string text)
         {
             try
             {
                 Directory.CreateDirectory(Log.Folder);
-                File.WriteAllText(PlaceFile, fromRight.ToString(CultureInfo.InvariantCulture));
+                File.WriteAllText(file, text);
             }
             catch (IOException error)
             {

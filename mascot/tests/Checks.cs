@@ -31,6 +31,10 @@ namespace ClaudeMascot
             CheckDirecting();
             CheckTimeOfDay();
             CheckClock();
+            CheckLongWait();
+            CheckStuck();
+            CheckHighFive();
+            CheckDay();
             if (args.Length > 0)
             {
                 DrawSheet(args[0]);
@@ -381,6 +385,112 @@ namespace ClaudeMascot
             Equal("app of the session", 77, Current(sessions, Start.AddSeconds(180)).App);
         }
 
+        // Begs when Claude has waited for two minutes, and rings once for each wait
+        // Input: none
+        // Output: none
+        private static void CheckLongWait()
+        {
+            Sessions sessions = new Sessions();
+            Habits habits = new Habits(new Random(3));
+
+            Equal("no ring for work", false, sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start));
+            Equal("rings for a question", true, sessions.Apply(Create("PermissionRequest", "Bash", "", "", "s", 2), Start));
+            Equal("rings once", false, sessions.Apply(Create("Notification", "", "permission_prompt", "", "s", 3), Start.AddSeconds(100)));
+            Equal("waves at first", Pose.Wave, habits.Next(Current(sessions, Start.AddSeconds(119)), 1, 14));
+            Equal("begs after two minutes", Pose.Beg, habits.Next(Current(sessions, Start.AddSeconds(121)), 2, 14));
+            sessions.Apply(Create("PostToolUse", "Bash", "", "", "s", 4), Start.AddSeconds(130));
+            Equal("works after the answer", Pose.Type, habits.Next(Current(sessions, Start.AddSeconds(130)), 3, 14));
+            Equal("rings again", true, sessions.Apply(Create("PermissionRequest", "Bash", "", "", "s", 5), Start.AddSeconds(140)));
+            Equal("a new wait starts calm", Pose.Wave, habits.Next(Current(sessions, Start.AddSeconds(150)), 4, 14));
+        }
+
+        // Scratches its head when one command runs for more than ten minutes
+        // Input: none
+        // Output: none
+        private static void CheckStuck()
+        {
+            Sessions sessions = new Sessions();
+            Habits habits = new Habits(new Random(3));
+
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
+            Equal("thinking is not stuck", false, Current(sessions, Start.AddMinutes(11)).IsStuck);
+            sessions.Apply(Create("PreToolUse", "Bash", "", "", "s", 2), Start);
+            sessions.Apply(Create("PreToolUse", "Read", "", "", "s", 3), Start);
+            sessions.Apply(Create("PostToolUse", "Read", "", "", "s", 4), Start);
+            Equal("not yet", false, Current(sessions, Start.AddMinutes(9)).IsStuck);
+            Equal("stuck", true, Current(sessions, Start.AddMinutes(11)).IsStuck);
+            Equal("scratches", Pose.Scratch, habits.Next(Current(sessions, Start.AddMinutes(11)), 1, 14));
+            sessions.Apply(Create("PostToolUse", "Bash", "", "", "s", 5), Start.AddMinutes(12));
+            Equal("goes on", false, Current(sessions, Start.AddMinutes(23)).IsStuck);
+
+            sessions.Apply(Create("PreToolUse", "Agent", "", "", "s", 6), Start.AddMinutes(24));
+            sessions.Apply(Create("PreToolUse", "Bash", "", "a", "s", 7), Start.AddMinutes(30));
+            Equal("a busy agent is not stuck", false, Current(sessions, Start.AddMinutes(36)).IsStuck);
+            Equal("an agent is stuck", true, Current(sessions, Start.AddMinutes(41)).IsStuck);
+            sessions.Apply(Create("PostToolUse", "Bash", "", "a", "s", 8), Start.AddMinutes(42));
+            Equal("the agent goes on", false, Current(sessions, Start.AddMinutes(43)).IsStuck);
+            sessions.Apply(Create("Stop", "", "", "", "s", 9), Start.AddMinutes(44));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 10), Start.AddMinutes(45));
+            Equal("a new turn forgets old commands", false, Current(sessions, Start.AddMinutes(57)).IsStuck);
+        }
+
+        // Neighbours that finish together clap hands
+        // Input: none
+        // Output: none
+        private static void CheckHighFive()
+        {
+            Sessions sessions = new Sessions();
+            Habits habits = new Habits(new Random(3));
+            List<Status> shown;
+
+            foreach (string name in new[] { "a", "b", "c" })
+            {
+                sessions.Apply(Create("Stop", "", "", "", name, 1), Start);
+            }
+            shown = sessions.Visible(Start, 5);
+            // The first one stands on the right.
+            Equal("right one", Pose.ClapLeft, habits.Next(shown[0], 1, 14));
+            Equal("left one", Pose.ClapRight, habits.Next(shown[1], 1, 14));
+            Equal("nobody left for the third", Pose.Jump, habits.Next(shown[2], 1, 14));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "b", 2), Start);
+            shown = sessions.Visible(Start, 5);
+            Equal("too far apart", Pose.Jump, habits.Next(shown[0], 2, 14));
+            sessions.Apply(Create("Stop", "", "", "", "b", 3), Start);
+            sessions.Apply(Create("SubagentStart", "", "", "x", "b", 4), Start);
+            shown = sessions.Visible(Start, 5);
+            Equal("an agent stands between", Pose.Jump, habits.Next(shown[0], 3, 14));
+            Equal("other neighbour is free", 1, shown[2].Clap);
+        }
+
+        // Adds up the turns and times of one day
+        // Input: none
+        // Output: none
+        private static void CheckDay()
+        {
+            DateTime noon = new DateTime(2026, 3, 2, 12, 0, 0, DateTimeKind.Local).ToUniversalTime();
+            Sessions sessions = new Sessions();
+            Day read;
+
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), noon);
+            sessions.Apply(Create("PermissionRequest", "Bash", "", "", "s", 2), noon.AddMinutes(10));
+            sessions.Apply(Create("PostToolUse", "Bash", "", "", "s", 3), noon.AddMinutes(13));
+            sessions.Apply(Create("Stop", "", "", "", "s", 4), noon.AddMinutes(15));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "t", 5), noon.AddMinutes(20));
+            sessions.Visible(noon.AddMinutes(21), 5);
+            Equal("turns", 2, sessions.Today.Turns);
+            Equal("worked", 13.0, sessions.Today.Worked.TotalMinutes);
+            Equal("waited", 3.0, sessions.Today.Waited.TotalMinutes);
+            Equal("summary", "Today: 2 turns, worked 13m 00s, waited for you 3m 00s", sessions.Today.Describe());
+            read = Day.FromText(sessions.Today.ToText());
+            Equal("saved day", sessions.Today.Describe(), read.Describe());
+            Equal("saved date", sessions.Today.Date, read.Date);
+            Equal("damaged file", 0, Day.FromText("x y").Turns);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "t", 6), noon.AddHours(12).AddMinutes(-5));
+            sessions.Visible(noon.AddHours(12).AddMinutes(4), 5);
+            Equal("new day has no turns", 0, sessions.Today.Turns);
+            Equal("new day counts from midnight", 4.0, sessions.Today.Worked.TotalMinutes);
+        }
+
         // Draws every pose at two moments
         // Input: path of the PNG file
         // Output: none
@@ -396,7 +506,7 @@ namespace ClaudeMascot
                 {
                     graphics.ResetTransform();
                     graphics.TranslateTransform((i / 2 * 2 + 1) * MascotArt.Width, i % 2 * MascotArt.Height);
-                    MascotArt.Draw(graphics, poses[i / 2], i % 2 == 0 ? 1.2 : 1.45, new PointF(-1, -0.5f), poses[i / 2] <= Pose.Shake || poses[i / 2] == Pose.Direct ? i % 6 - 1 : -1);
+                    MascotArt.Draw(graphics, poses[i / 2], i % 2 == 0 ? 1.2 : 1.45, new PointF(-1, -0.5f), poses[i / 2] <= Pose.Shake || poses[i / 2] == Pose.Direct || poses[i / 2] >= Pose.Beg ? i % 6 - 1 : -1);
                 }
                 graphics.ResetTransform();
                 graphics.TranslateTransform(poses.Length * 2 * MascotArt.Width, 0);

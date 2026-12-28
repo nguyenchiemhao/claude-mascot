@@ -18,6 +18,10 @@ namespace ClaudeMascot
         Beach,
         Music,
         Fish,
+        Beg,
+        Scratch,
+        ClapLeft,
+        ClapRight,
     }
 
     // Decides what the mascot does, including how it spends its free time.
@@ -67,6 +71,18 @@ namespace ClaudeMascot
             {
                 activity = Pose.Sit;
                 nextChange = seconds + SitSeconds;
+                if (isFree && status.IsStuck)
+                {
+                    return Pose.Scratch;
+                }
+                if (status.Clap != 0)
+                {
+                    return status.Clap < 0 ? Pose.ClapLeft : Pose.ClapRight;
+                }
+                if (status.IsUrgent)
+                {
+                    return Pose.Beg;
+                }
                 return isFree && status.RunningAgents > 0 ? Pose.Direct : PoseFor(status.Mood);
             }
             if (seconds >= nextChange)

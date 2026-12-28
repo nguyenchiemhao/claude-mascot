@@ -52,6 +52,15 @@ namespace ClaudeMascot
 
         // Process whose window shows the session, 0 when unknown
         public int App = 0;
+
+        // True when Claude has waited for the user for a long time
+        public bool IsUrgent = false;
+
+        // True when one command has run for so long that it may hang
+        public bool IsStuck = false;
+
+        // Side of the neighbour to clap hands with: -1 left, 1 right, 0 none
+        public int Clap = 0;
         public List<AgentStatus> Agents = new List<AgentStatus>();
 
         // Counts the agents that still work
@@ -74,6 +83,9 @@ namespace ClaudeMascot
             public string WaitingTool = "";
             public string WaitingAgent = "";
             public DateTime Since;
+            public DateTime WaitingSince;
+            public DateTime ToolNews;
+            public int RunningTools;
             public DateTime StartedAt;
             public DateTime? StoppedAt;
             public int App;
@@ -103,18 +115,26 @@ namespace ClaudeMascot
         private static readonly TimeSpan RestTime = TimeSpan.FromSeconds(7);
         private static readonly TimeSpan LeaveTime = TimeSpan.FromSeconds(10);
         private const double ShrinkSeconds = 0.6;
+        private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan LongCommand = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan Forgotten = TimeSpan.FromHours(12);
         private readonly Dictionary<string, Session> all = new Dictionary<string, Session>();
         private int lastNumber;
+        private DateTime lastCount;
+
+        // Totals of the current day
+        public Day Today = new Day();
 
         // Updates a session with one event
         // Input: event, current time
-        // Output: none
-        public void Apply(HookEvent hook, DateTime now)
+        // Output: true when the session starts to wait for the user
+        public bool Apply(HookEvent hook, DateTime now)
         {
             Session session;
             Mood? mood;
+            bool startsWaiting;
 
+            CountTime(now);
             if (!all.TryGetValue(hook.Session, out session))
             {
                 session = new Session { Number = ++lastNumber, StartedAt = now };
@@ -125,18 +145,21 @@ namespace ClaudeMascot
             session.Folder = hook.Folder;
             session.App = hook.App;
             FollowAgents(session, hook, now);
+            FollowTools(session, hook, now);
             // Hooks run side by side, so an older event can arrive last.
             if (hook.Order < session.Order)
             {
-                return;
+                return false;
             }
             mood = MoodAfter(hook, session);
             if (mood == null)
             {
-                return;
+                return false;
             }
-            if (mood == Mood.Waiting && session.Mood != Mood.Waiting)
+            startsWaiting = mood == Mood.Waiting && session.Mood != Mood.Waiting;
+            if (startsWaiting)
             {
+                session.WaitingSince = now;
                 session.MoodBeforeWait = session.Mood == Mood.Working ? Mood.Working : Mood.Idle;
                 session.WaitingTool = hook.Tool;
                 session.WaitingAgent = hook.Agent;
@@ -146,6 +169,7 @@ namespace ClaudeMascot
             session.HasEnded = hook.Name == "SessionEnd";
             session.Mood = mood.Value;
             session.Since = now;
+            return startsWaiting;
         }
 
         // Lists the sessions to show, oldest first so that nobody changes places
@@ -155,6 +179,7 @@ namespace ClaudeMascot
         {
             List<Status> shown;
 
+            CountTime(now);
             foreach (string key in all.Keys.Where(key => now - all[key].LastNews > Forgotten).ToList())
             {
                 all.Remove(key);
@@ -172,6 +197,7 @@ namespace ClaudeMascot
             {
                 shown.Add(new Status());
             }
+            PairUp(shown);
             return shown;
         }
 
@@ -180,9 +206,13 @@ namespace ClaudeMascot
         // Output: status
         private static Status StatusOf(Session session, DateTime now)
         {
+            Mood mood = now - session.Since <= LongestStay(session.Mood) ? session.Mood : Mood.Idle;
+
             return new Status
             {
-                Mood = now - session.Since <= LongestStay(session.Mood) ? session.Mood : Mood.Idle,
+                Mood = mood,
+                IsUrgent = mood == Mood.Waiting && now - session.WaitingSince >= Patience,
+                IsStuck = IsStuck(session, now),
                 Folder = session.Folder,
                 Look = session.Look,
                 App = session.App,
@@ -195,11 +225,105 @@ namespace ClaudeMascot
             };
         }
 
+        // Adds the time since the last call to the totals of the day, which start
+        // again at midnight
+        // Input: current time
+        // Output: none
+        private void CountTime(DateTime now)
+        {
+            DateTime midnight = now.ToLocalTime().Date;
+            DateTime from = lastCount;
+            Status status;
+
+            if (now <= lastCount)
+            {
+                return;
+            }
+            lastCount = now;
+            if (Today.Date != midnight)
+            {
+                Today = new Day { Date = midnight };
+                from = from < midnight.ToUniversalTime() ? midnight.ToUniversalTime() : from;
+            }
+            foreach (Session session in all.Values)
+            {
+                status = StatusOf(session, now);
+                if (status.Mood == Mood.Waiting)
+                {
+                    Today.Waited += now - from;
+                }
+                else if (status.Mood == Mood.Working || status.RunningAgents > 0)
+                {
+                    Today.Worked += now - from;
+                }
+            }
+        }
+
+        // Lets neighbours that have both finished clap hands. The first one stands
+        // on the right, and the agents of a session stand on its right side.
+        // Input: sessions to show
+        // Output: none
+        private static void PairUp(List<Status> shown)
+        {
+            for (int i = 0; i + 1 < shown.Count; i++)
+            {
+                if (shown[i].Mood == Mood.Done && shown[i + 1].Mood == Mood.Done && shown[i + 1].Agents.Count == 0)
+                {
+                    shown[i].Clap = -1;
+                    shown[i + 1].Clap = 1;
+                    i++;
+                }
+            }
+        }
+
+        // Counts the tools that the session itself is running
+        // Input: session, event, current time
+        // Output: none
+        private static void FollowTools(Session session, HookEvent hook, DateTime now)
+        {
+            if (hook.Agent != "")
+            {
+                return;
+            }
+            session.ToolNews = now;
+            switch (hook.Name)
+            {
+                case "PreToolUse":
+                    session.RunningTools++;
+                    break;
+                case "PostToolUse":
+                case "PostToolUseFailure":
+                    session.RunningTools--;
+                    break;
+                case "Stop":
+                case "StopFailure":
+                case "Interrupt":
+                case "SessionEnd":
+                    session.RunningTools = 0;
+                    break;
+            }
+        }
+
+        // Tells whether a command of the session or of an agent runs for very long.
+        // A session that waits for its agents is not stuck.
+        // Input: session, current time
+        // Output: boolean
+        private static bool IsStuck(Session session, DateTime now)
+        {
+            List<Agent> running = session.Agents.Values.Where(agent => agent.IsRunning && IsPresent(agent, now)).ToList();
+
+            if (running.Count > 0)
+            {
+                return running.Any(agent => agent.IsToolRunning && now - agent.LastNews >= LongCommand);
+            }
+            return session.RunningTools > 0 && now - session.ToolNews >= LongCommand;
+        }
+
         // Starts the clock with a new turn and stops it when all work has ended.
         // While agents run, more prompts are only their news, not a new turn.
         // Input: session before the event, mood after it, current time
         // Output: none
-        private static void FollowClock(Session session, Mood mood, DateTime now)
+        private void FollowClock(Session session, Mood mood, DateTime now)
         {
             bool isBusy = mood == Mood.Working || mood == Mood.Waiting;
             bool wasBusy = session.Mood == Mood.Working || session.Mood == Mood.Waiting;
@@ -210,6 +334,7 @@ namespace ClaudeMascot
                 if (!wasBusy && (session.StoppedAt != null || !hasAgents))
                 {
                     session.StartedAt = now;
+                    Today.Turns++;
                 }
                 session.StoppedAt = null;
             }
