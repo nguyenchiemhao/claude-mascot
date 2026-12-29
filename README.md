@@ -13,7 +13,7 @@ doing on this PC.
 | has waited for you for 2 minutes | jumps and waves both arms |
 | runs one command for over 10 minutes | scratches its head; it may hang, or just be slow |
 | has finished | jumps for joy for 6 seconds; two neighbours that finish together clap hands |
-| hits an API error | shakes with crossed eyes for 20 seconds |
+| hits an API error | shakes with crossed eyes for 20 seconds, then waves and leaves |
 | does nothing | rests as the hour suggests: coffee in the morning, the beach or fishing by day, music in the evening, sleep from 22:00 to 5:00 |
 
 ![What the mascot does while Claude works, asks, finishes or fails](docs/images/work.png)
@@ -36,6 +36,9 @@ doing on this PC.
 - What an agent holds tells what it does: a magnifying glass for reading and
   searching, a keyboard for commands and other tools, paper and pencil for
   writing files, three dots for thinking.
+- A session drops from the sky and lands with a bounce, and in the end it jumps back up.
+  An agent hops out of its session and later back into it. After Esc, or when a session
+  closes while it works, they leave at once.
 - A finished agent drinks tea for 7 seconds, waves goodbye for 3, and leaves.
 - When a session comes to the taskbar, it and the others wave hello for 3 seconds, except
   those that wait for you or direct agents.

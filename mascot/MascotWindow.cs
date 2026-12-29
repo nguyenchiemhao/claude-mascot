@@ -23,7 +23,6 @@ namespace ClaudeMascot
         private const int HotkeyId = 1;
         private const double NoticeSeconds = 2.5;
         private const int MostSessions = 5;
-        private const int AgentsOverlap = 12;
         // Room for the text above a single small mascot, and for a question
         private const int LeastWidth = 400;
         private const int QuestionWidth = 640;
@@ -677,7 +676,6 @@ namespace ClaudeMascot
             Pose pose;
             // Two that clap hands must move together.
             double time = status.Clap != 0 ? seconds : seconds + x * 0.01;
-            float size = status.Leisure == Leisure.Bye ? status.Size : 1;
 
             if (status.IsLetter)
             {
@@ -695,7 +693,11 @@ namespace ClaudeMascot
             graphics.ScaleTransform(scale, scale);
             graphics.TranslateTransform(x, 0);
             graphics.TranslateTransform(MascotArt.Width / 2f, MascotArt.Height);
-            graphics.ScaleTransform(size, size);
+            if (!status.IsCloud)
+            {
+                MascotArt.DrawDust(graphics, status.Coming, status.Leaving);
+            }
+            MascotArt.Travel(graphics, status.Coming, status.Leaving, 0);
             graphics.TranslateTransform(-MascotArt.Width / 2f, -MascotArt.Height);
             if (status.IsCloud)
             {
@@ -716,7 +718,7 @@ namespace ClaudeMascot
             }
             graphics.ResetTransform();
             graphics.ScaleTransform(scale, scale);
-            graphics.TranslateTransform(x + MascotArt.Width - AgentsOverlap, 0);
+            graphics.TranslateTransform(x + MascotArt.Width - MascotArt.AgentsOverlap, 0);
             MascotArt.DrawAgents(graphics, status.Agents, seconds);
             return pose == Pose.Sleep && status.Agents.Count == 0;
         }
@@ -804,11 +806,11 @@ namespace ClaudeMascot
                 }
                 middle = left + (status.IsLetter ? MascotArt.LetterWidth : MascotArt.Width) / 2f;
                 agents = MascotArt.ChooseAgents(status.Agents);
-                place = (int)Math.Floor((x - left - MascotArt.Width + AgentsOverlap) / MascotArt.AgentWidth);
+                place = (int)Math.Floor((x - left - MascotArt.Width + MascotArt.AgentsOverlap) / MascotArt.AgentWidth);
                 if (place >= 0 && place < agents.Count)
                 {
                     agent = agents[place];
-                    middle = left + MascotArt.Width - AgentsOverlap + (place + 0.5f) * MascotArt.AgentWidth;
+                    middle = left + MascotArt.Width - MascotArt.AgentsOverlap + (place + 0.5f) * MascotArt.AgentWidth;
                 }
                 return status;
             }

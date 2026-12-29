@@ -32,7 +32,10 @@ namespace ClaudeMascot
     {
         public int Look;
         public Work Work;
-        public float Size = 1;
+
+        // Part of the jump to its place and of the jump away, 0 to 1
+        public float Coming = 1;
+        public float Leaving = 0;
         public string Name = "";
         public TimeSpan Time = TimeSpan.Zero;
 
@@ -120,8 +123,9 @@ namespace ClaudeMascot
 
         public Leisure Leisure = Leisure.None;
 
-        // 1 for full size, less in the last moment before it leaves
-        public float Size = 1;
+        // Part of the jump to the taskbar and of the jump away, 0 to 1
+        public float Coming = 1;
+        public float Leaving = 0;
 
         // True just after it came to the taskbar
         public bool IsNewcomer = false;
@@ -247,6 +251,10 @@ namespace ClaudeMascot
             public string Name = "";
             public DateTime StartedAt;
             public int Look = -1;
+
+            // When it came to its session
+            [ScriptIgnore]
+            public DateTime? ArrivedAt;
             public DateTime? DoneAt;
             public DateTime LastNews;
             public long Order;
@@ -256,7 +264,7 @@ namespace ClaudeMascot
         public const int SessionLooks = 10;
         private static readonly TimeSpan RestTime = TimeSpan.FromSeconds(7);
         private static readonly TimeSpan LeaveTime = TimeSpan.FromSeconds(10);
-        private const double ShrinkSeconds = 0.6;
+        private static readonly TimeSpan TravelTime = TimeSpan.FromSeconds(0.9);
         private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
         private static readonly TimeSpan LongCommand = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan Forgotten = TimeSpan.FromHours(12);
@@ -266,6 +274,9 @@ namespace ClaudeMascot
         private Dictionary<string, int> hats = new Dictionary<string, int>();
         private int lastNumber;
         private DateTime lastCount;
+
+        // When the idle mascot came, null while sessions are there
+        private DateTime? idleSince;
 
         // Totals of the current day
         public Day Today = new Day();
@@ -355,6 +366,8 @@ namespace ClaudeMascot
             Mood? mood;
             bool startsWaiting;
             bool isAllDone;
+            bool wasShown;
+            bool isCut = hook.Name == "SessionEnd" || hook.Name == "Interrupt";
 
             CountTime(now);
             if (!all.TryGetValue(hook.Session, out session))
@@ -362,6 +375,7 @@ namespace ClaudeMascot
                 session = new Session { Number = ++lastNumber, StartedAt = now };
                 all.Add(hook.Session, session);
             }
+            wasShown = !session.IsHidden && IsBusy(StatusOf(session, now));
             session.LastNews = now;
             session.Id = hook.Session;
             session.Folder = hook.Folder;
@@ -379,6 +393,10 @@ namespace ClaudeMascot
             }
             FollowQuestion(session, hook);
             mood = MoodAfter(hook, session);
+            if (!wasShown && (HasRunningAgents(session, now) || (mood ?? Mood.Idle) != Mood.Idle))
+            {
+                session.ArrivedAt = now;
+            }
             if (mood == null)
             {
                 return null;
@@ -393,11 +411,7 @@ namespace ClaudeMascot
             }
             // Background agents may go on after the turn; Claude reports back after them.
             isAllDone = mood == Mood.Done && session.Mood != Mood.Done && !HasRunningAgents(session, now);
-            FollowClock(session, mood.Value, now);
-            if (mood == Mood.Working && !IsBusy(StatusOf(session, now)))
-            {
-                session.ArrivedAt = now;
-            }
+            FollowClock(session, mood.Value, now, isCut);
             session.Order = hook.Order;
             session.HasEnded = hook.Name == "SessionEnd";
             session.Mood = mood.Value;
@@ -405,6 +419,11 @@ namespace ClaudeMascot
             session.PromptedAt = hook.Name == "UserPromptSubmit" ? now : session.PromptedAt;
             session.Since = now;
             session.LeaveAt = session.ChatUntil = null;
+            if (isCut && wasShown)
+            {
+                // No time to wave, only for the jump.
+                session.LeaveAt = now + TravelTime - ByeTime;
+            }
             return session.IsHidden ? null : startsWaiting ? Mood.Waiting : isAllDone ? Mood.Done : (Mood?)null;
         }
 
@@ -493,7 +512,12 @@ namespace ClaudeMascot
             shown = shown.OrderBy(status => status.IsLetter).ToList();
             if (shown.All(status => status.IsLetter))
             {
-                shown.Insert(0, new Status());
+                idleSince = idleSince ?? now;
+                shown.Insert(0, new Status { Coming = ComingAfter(now - idleSince) });
+            }
+            else
+            {
+                idleSince = null;
             }
             if (isReversed)
             {
@@ -514,6 +538,10 @@ namespace ClaudeMascot
             List<Session> resting = all.Values.Where(session => !session.IsHidden && session.Mood == Mood.Done && now >= RestStart(session, now) && !HasRunningAgents(session, now)).ToList();
             bool isJoined = false;
 
+            foreach (Session session in all.Values.Where(session => session.Mood == Mood.Failed && now >= RestStart(session, now) && !HasRunningAgents(session, now)))
+            {
+                session.LeaveAt = RestStart(session, now);
+            }
             foreach (Session session in resting)
             {
                 if (session.LeaveAt == null)
@@ -619,15 +647,17 @@ namespace ClaudeMascot
             Mood mood = now <= restStart ? session.Mood : Mood.Idle;
             // The next question comes when the joy about the finished work is over.
             DateTime newsSince = mood == Mood.Waiting ? session.WaitingSince : mood == Mood.Idle ? restStart : session.Since;
+            Leisure leisure = LeisureOf(session, now);
 
             return new Status
             {
                 Mood = mood,
                 Question = QuestionOf(session, mood, now),
                 IsNew = now - newsSince <= NewsTime,
-                Leisure = LeisureOf(session, now),
+                Leisure = leisure,
                 IsNewcomer = now - session.ArrivedAt < HelloTime,
-                Size = session.LeaveAt == null ? 1 : SizeBefore(session.LeaveAt.Value + ByeTime - now),
+                Coming = ComingAfter(now - session.ArrivedAt),
+                Leaving = leisure == Leisure.Bye ? LeavingBefore(session.LeaveAt.Value + ByeTime - now) : 0,
                 IsUrgent = mood == Mood.Waiting && now - session.WaitingSince >= Patience,
                 IsStuck = IsStuck(session, now),
                 // The cloud reports only the tools that ask the user something.
@@ -644,7 +674,7 @@ namespace ClaudeMascot
                 Agents = session.Agents.Values
                     .Where(agent => IsPresent(agent, now))
                     .OrderBy(agent => agent.Look)
-                    .Select(agent => new AgentStatus { Look = agent.Look, Work = session.App == CloudApp && agent.IsRunning ? Work.Type : WorkOf(agent, now), Size = SizeOf(agent, now), Name = agent.Name, Time = (agent.DoneAt ?? now) - agent.StartedAt })
+                    .Select(agent => new AgentStatus { Look = agent.Look, Work = session.App == CloudApp && agent.IsRunning ? Work.Type : WorkOf(agent, now), Coming = ComingAfter(now - agent.ArrivedAt), Leaving = agent.IsRunning ? 0 : LeavingBefore(LeaveTime - (now - agent.DoneAt.Value)), Name = agent.Name, Time = (agent.DoneAt ?? now) - agent.StartedAt })
                     .ToList(),
             };
         }
@@ -840,13 +870,14 @@ namespace ClaudeMascot
 
         // Starts the clock with a new turn and stops it when all work has ended.
         // While agents run, more prompts are only their news, not a new turn.
-        // Input: session before the event, mood after it, current time
+        // Input: session before the event, mood after it, current time, whether the user
+        // has ended the work, so that its agents are only leaving
         // Output: none
-        private void FollowClock(Session session, Mood mood, DateTime now)
+        private void FollowClock(Session session, Mood mood, DateTime now, bool isCut)
         {
             bool isBusy = mood == Mood.Working || mood == Mood.Waiting;
             bool wasBusy = session.Mood == Mood.Working || session.Mood == Mood.Waiting;
-            bool hasAgents = session.Agents.Values.Any(agent => IsPresent(agent, now));
+            bool hasAgents = !isCut && session.Agents.Values.Any(agent => IsPresent(agent, now));
 
             if (isBusy)
             {
@@ -874,6 +905,10 @@ namespace ClaudeMascot
 
             if (hook.Name == "SessionEnd" || hook.Name == "Interrupt")
             {
+                foreach (Agent stopped in session.Agents.Values.Where(other => other.IsRunning && IsPresent(other, now)))
+                {
+                    stopped.DoneAt = now + TravelTime - LeaveTime;
+                }
                 foreach (Agent stopped in session.Agents.Values)
                 {
                     stopped.IsRunning = false;
@@ -894,6 +929,7 @@ namespace ClaudeMascot
                 if (!IsPresent(agent, now))
                 {
                     agent.Look = FreeLook(session.Agents.Values.Where(other => IsPresent(other, now)).Select(other => other.Look));
+                    agent.ArrivedAt = now;
                 }
                 if (!agent.IsRunning)
                 {
@@ -997,24 +1033,20 @@ namespace ClaudeMascot
             return agent.IsRunning ? now - agent.LastNews <= LongestStay(Mood.Working) : agent.DoneAt != null && now - agent.DoneAt < LeaveTime;
         }
 
-        // Shrinks an agent in the last moment before it leaves
-        // Input: agent, current time
-        // Output: 1 for full size
-        private static float SizeOf(Agent agent, DateTime now)
+        // Works out how far a mascot is on its way to its place
+        // Input: time since it set off, null when it has always been there
+        // Output: 0 to 1
+        private static float ComingAfter(TimeSpan? age)
         {
-            if (agent.IsRunning)
-            {
-                return 1;
-            }
-            return SizeBefore(LeaveTime - (now - agent.DoneAt.Value));
+            return age == null ? 1 : (float)Math.Max(0, Math.Min(1, age.Value.TotalSeconds / TravelTime.TotalSeconds));
         }
 
-        // Works out the size shortly before a mascot leaves
-        // Input: time left
-        // Output: 1 for full size
-        private static float SizeBefore(TimeSpan left)
+        // Works out how far a mascot is on its way out
+        // Input: time left until it is gone
+        // Output: 0 to 1
+        private static float LeavingBefore(TimeSpan left)
         {
-            return (float)Math.Max(0.02, Math.Min(1, left.TotalSeconds / ShrinkSeconds));
+            return 1 - ComingAfter(left);
         }
 
         // Works out what an agent is busy with

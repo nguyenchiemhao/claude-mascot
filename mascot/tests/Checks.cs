@@ -60,6 +60,7 @@ namespace ClaudeMascot
             CheckBubbleJump();
             CheckLeisure();
             CheckChat();
+            CheckTravel();
             CheckFistBump();
             CheckSide();
             CheckWork();
@@ -201,13 +202,14 @@ namespace ClaudeMascot
             Equal("rests", Work.Rest, Current(sessions, Start.AddSeconds(5)).Agents[0].Work);
             Equal("no longer counted", 0, Current(sessions, Start.AddSeconds(5)).RunningAgents);
             Equal("says goodbye", Work.Bye, Current(sessions, Start.AddSeconds(8)).Agents[0].Work);
-            Equal("full size", 1f, Current(sessions, Start.AddSeconds(9)).Agents[0].Size);
-            Equal("shrinks", true, Current(sessions, Start.AddSeconds(9.8)).Agents[0].Size < 0.5f);
+            Equal("waves first", 0f, Current(sessions, Start.AddSeconds(9)).Agents[0].Leaving);
+            Equal("then jumps away", true, Current(sessions, Start.AddSeconds(9.8)).Agents[0].Leaving > 0.5f);
             Equal("is gone", 0, Current(sessions, Start.AddSeconds(10.1)).Agents.Count);
             Send(sessions, "SubagentStart", "", "", "a");
             Equal("comes back to work", Work.Think, Current(sessions, Start.AddSeconds(1)).Agents[0].Work);
             Send(sessions, "Interrupt");
-            Equal("no goodbye after an interrupt", 0, Current(sessions, Start).Agents.Count);
+            Equal("jumps away at once after an interrupt", 0f, Current(sessions, Start).Agents[0].Leaving);
+            Equal("without a rest", 0, Current(sessions, Start.AddSeconds(1)).Agents.Count);
         }
 
         // Gives every project its own hat, also after a restart
@@ -652,8 +654,8 @@ namespace ClaudeMascot
             Equal("then a rest", Leisure.Rest, Current(sessions, Start.AddSeconds(7)).Leisure);
             Equal("rests with coffee", Pose.Coffee, habits.Next(Current(sessions, Start.AddSeconds(8)), 8, 14));
             Equal("says goodbye", Pose.Bye, habits.Next(Current(sessions, Start.AddSeconds(27)), 27, 14));
-            Equal("in full size", 1f, Current(sessions, Start.AddSeconds(27)).Size);
-            Equal("shrinks at the end", true, Current(sessions, Start.AddSeconds(28.8)).Size < 0.5);
+            Equal("waves first", 0f, Current(sessions, Start.AddSeconds(27)).Leaving);
+            Equal("jumps away at the end", true, Current(sessions, Start.AddSeconds(28.8)).Leaving > 0.5);
             Equal("is gone", "", Current(sessions, Start.AddSeconds(30)).Folder);
             restarted.Restore(sessions.ToText(), (app, time) => true);
             Equal("does not come back after a restart", "", Current(restarted, Start.AddSeconds(60)).Folder);
@@ -679,6 +681,70 @@ namespace ClaudeMascot
             sessions.Apply(Create("SessionEnd", "", "", "", "a", 3), Start.AddSeconds(60));
             Equal("goodbye when its window closes", Leisure.Bye, Current(sessions, Start.AddSeconds(60)).Leisure);
             Equal("and it does not return", "", Current(sessions, Start.AddMinutes(30).AddSeconds(1)).Folder);
+        }
+
+        // Lets sessions and agents come and leave with a jump
+        // Input: none
+        // Output: none
+        private static void CheckTravel()
+        {
+            Sessions sessions = new Sessions();
+            Func<double, Status> at = seconds => Current(sessions, Start.AddSeconds(seconds));
+            Func<float, float, float, PointF> headAt = (coming, leaving, home) =>
+            {
+                PointF[] head = { new PointF(0, -95) };
+
+                using (Bitmap picture = new Bitmap(1, 1))
+                using (Graphics graphics = Graphics.FromImage(picture))
+                {
+                    MascotArt.Travel(graphics, coming, leaving, home);
+                    graphics.Transform.TransformPoints(head);
+                }
+                return head[0];
+            };
+            float highest = 0;
+
+            Equal("the idle mascot drops in", 0f, at(-60).Coming);
+            Equal("and stays", 1f, at(-50).Coming);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
+            Equal("a session starts in the air", 0f, at(0).Coming);
+            Equal("on its way", true, at(0.4).Coming > 0 && at(0.4).Coming < 1);
+            Equal("has landed", 1f, at(1).Coming);
+            sessions.Apply(Create("SubagentStart", "", "", "x", "s", 2), Start.AddSeconds(5));
+            Equal("an agent comes", 0f, at(5).Agents[0].Coming);
+            Equal("its session is here already", 1f, at(5).Coming);
+            Equal("the agent has landed", 1f, at(6).Agents[0].Coming);
+            sessions.Apply(Create("SubagentStop", "", "", "x", "s", 3), Start.AddSeconds(7));
+            sessions.Apply(Create("SubagentStart", "", "", "x", "s", 4), Start.AddSeconds(9));
+            Equal("one that was still here does not come again", 1f, at(9).Agents[0].Coming);
+            sessions.Apply(Create("Interrupt", "", "", "", "s", 5), Start.AddSeconds(10));
+            Equal("an interrupted session leaves", Leisure.Bye, at(10.1).Leisure);
+            Equal("with its agents", true, at(10.7).Leaving > 0.5f && at(10.7).Agents[0].Leaving > 0.5f);
+            Equal("and is gone", "", at(11).Folder);
+            Equal("its clock has stopped", TimeSpan.FromSeconds(10), sessions.List(Start.AddSeconds(60), (app, since) => true)[0].Time);
+            Equal("the idle mascot comes after it", 0f, at(11).Coming);
+            sessions.Apply(Create("SessionEnd", "", "", "", "s", 6), Start.AddSeconds(20));
+            Equal("nobody leaves twice", "", at(20.1).Folder);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 7), Start.AddSeconds(30));
+            sessions.Apply(Create("StopFailure", "", "", "", "s", 8), Start.AddSeconds(31));
+            Equal("shakes after an error", Mood.Failed, at(50).Mood);
+            Equal("then says goodbye", Leisure.Bye, at(52).Leisure);
+            Equal("and leaves", true, at(55).IsLetter || at(55).Folder == "");
+            sessions.Apply(Create("SubagentStart", "", "", "y", "u", 10), Start.AddSeconds(56));
+            sessions.Apply(Create("StopFailure", "", "", "", "u", 11), Start.AddSeconds(57));
+            Equal("stays for its agent after an error", Leisure.None, sessions.Visible(Start.AddSeconds(78), 5).Single(status => status.Session == "u").Leisure);
+            sessions.Apply(Create("PermissionRequest", "Bash", "", "", "t", 9), Start.AddSeconds(60));
+            Equal("one that waits at once comes, too", 0f, sessions.Visible(Start.AddSeconds(60), 5).Single(status => status.Session == "t").Coming);
+
+            Equal("stands still", new PointF(0, -95), headAt(1, 0, 0));
+            Equal("comes from above", true, headAt(0, 0, 0).Y < -100);
+            Equal("an agent comes from its session", -80f, headAt(0, 0, -80).X);
+            Equal("and goes back there", -80f, headAt(1, 1, -80).X);
+            for (float part = 0; part <= 1; part += 0.02f)
+            {
+                highest = Math.Min(highest, Math.Min(headAt(part, 0, 0).Y, headAt(1, part, 0).Y));
+            }
+            Equal("the picture does not cut its hat", true, highest > -MascotArt.Height);
         }
 
         // Lets sessions that rest together talk and leave together
@@ -709,7 +775,7 @@ namespace ClaudeMascot
             Equal("a question does not stop the talk", "Chat Chat", LeisureOf(sessions.Visible(Start.AddSeconds(67), 5)));
             Equal("it waves to its friend", "Bye Bye", LeisureOf(sessions.Visible(Start.AddSeconds(80), 5)));
             shown = sessions.Visible(Start.AddSeconds(81.8), 5);
-            Equal("only the friend leaves", true, shown[0].Size < 0.5 && shown[1].Size == 1);
+            Equal("only the friend leaves", true, shown[0].Leaving > 0.5 && shown[1].Leaving == 0);
             Equal("the question stays", "Push it?", sessions.Visible(Start.AddSeconds(84), 5).Single(status => !status.IsLetter).Question);
 
             sessions.Apply(Create("Stop", "", "", "", "a", 6), Start.AddMinutes(2));
