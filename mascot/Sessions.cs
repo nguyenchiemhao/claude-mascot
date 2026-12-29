@@ -25,11 +25,13 @@ namespace ClaudeMascot
         Write,
         Rest,
         Bye,
+        Test,
     }
 
     // How a mascot comes to its place or leaves it
     internal enum Way
     {
+        None,
         Jump,
         Spin,
         Portal,
@@ -172,6 +174,17 @@ namespace ClaudeMascot
             }
         }
 
+        // Steps of the work, 0 when Claude keeps no list; the one it works on
+        public int Steps = 0;
+        public int StepsDone = 0;
+        public string Step = "";
+
+        // Tokens in the memory of the session, 0 when unknown
+        public int Context = 0;
+
+        // True just after Claude has pushed to Git
+        public bool IsPushed = false;
+
         // Counts the agents that still work
         public int RunningAgents
         {
@@ -194,6 +207,10 @@ namespace ClaudeMascot
         private static readonly TimeSpan ChatTime = TimeSpan.FromSeconds(12);
         private static readonly TimeSpan TalkTime = TimeSpan.FromSeconds(2.5);
         private static readonly TimeSpan ByeTime = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan FlagTime = TimeSpan.FromSeconds(6);
+
+        // Stands for the tool of a command that runs tests
+        private const string TestTool = "test";
         private static readonly TimeSpan NewsTime = TimeSpan.FromSeconds(5);
 
         // Everything known about one session
@@ -218,6 +235,14 @@ namespace ClaudeMascot
             // Only in memory: what Claude asks is nobody's business on the disk
             [ScriptIgnore]
             public string Question = "";
+
+            // Steps of the work, only in memory for the same reason
+            [ScriptIgnore]
+            public Steps Steps = new Steps();
+
+            [ScriptIgnore]
+            public DateTime? PushedAt;
+            public int Context;
 
             // When it says goodbye, null before the rest after its work
             [ScriptIgnore]
@@ -290,6 +315,9 @@ namespace ClaudeMascot
 
         // When the idle mascot came, null while sessions are there
         private DateTime? idleSince;
+
+        // Ways to come and leave that the user likes
+        public Way[] Ways = ((Way[])Enum.GetValues(typeof(Way))).Where(way => way != Way.None).ToArray();
 
         // Totals of the current day
         public Day Today = new Day();
@@ -399,6 +427,9 @@ namespace ClaudeMascot
             session.Link = SessionLink.For(hook.Host, hook.HostSession, hook.Session);
             FollowAgents(session, hook, now);
             FollowTools(session, hook, now);
+            FollowSteps(session, hook);
+            session.Context = hook.Context > 0 ? hook.Context : session.Context;
+            session.PushedAt = hook.Job == Command.Push ? now : session.PushedAt;
             // Hooks run side by side, so an older event can arrive last.
             if (hook.Order < session.Order)
             {
@@ -677,6 +708,11 @@ namespace ClaudeMascot
                 // The cloud reports only the tools that ask the user something.
                 Work = session.App == CloudApp ? Work.Type : WorkWith(session.Tool, session.RunningTools > 0, now - session.ToolNews),
                 IsParty = isParty && mood == Mood.Done,
+                Steps = session.Steps.Count,
+                StepsDone = session.Steps.CountDone,
+                Step = session.Steps.Current,
+                Context = session.Context,
+                IsPushed = now - session.PushedAt < FlagTime,
                 Session = session.Id,
                 Folder = session.Folder,
                 Parent = CountTwins(session.Path) > 1 ? ParentOf(session.Path) : "",
@@ -691,6 +727,29 @@ namespace ClaudeMascot
                     .Select(agent => new AgentStatus { Look = agent.Look, Work = session.App == CloudApp && agent.IsRunning ? Work.Type : WorkOf(agent, now), Way = WayAt(agent.IsRunning ? agent.ArrivedAt : agent.DoneAt, session.Number + agent.Look + 1), Coming = ComingAfter(now - agent.ArrivedAt), Leaving = agent.IsRunning ? 0 : LeavingBefore(LeaveTime - (now - agent.DoneAt.Value)), Name = agent.Name, Time = (agent.DoneAt ?? now) - agent.StartedAt })
                     .ToList(),
             };
+        }
+
+        // Follows the list of steps. A finished one goes with the next message.
+        // Input: session, event
+        // Output: none
+        private static void FollowSteps(Session session, HookEvent hook)
+        {
+            if (hook.Name == "UserPromptSubmit" && session.Steps.CountDone == session.Steps.Count)
+            {
+                session.Steps = new Steps();
+            }
+            if (hook.Change != "")
+            {
+                session.Steps.Apply(hook.Change);
+            }
+        }
+
+        // Finds the tool that an event shows
+        // Input: event
+        // Output: name of the tool, TestTool for a command that runs tests
+        private static string ToolOf(HookEvent hook)
+        {
+            return hook.Job == Command.Test ? TestTool : hook.Tool;
         }
 
         // Keeps the last question until the user answers
@@ -849,7 +908,7 @@ namespace ClaudeMascot
             {
                 case "PreToolUse":
                     session.RunningTools++;
-                    session.Tool = hook.Tool;
+                    session.Tool = ToolOf(hook);
                     break;
                 case "PostToolUse":
                 case "PostToolUseFailure":
@@ -964,7 +1023,7 @@ namespace ClaudeMascot
                 agent.IsToolRunning = hook.Name == "PreToolUse" || hook.Name == "PermissionRequest";
                 if (hook.Tool != "")
                 {
-                    agent.Tool = hook.Tool;
+                    agent.Tool = ToolOf(hook);
                 }
             }
         }
@@ -983,7 +1042,8 @@ namespace ClaudeMascot
                 look = path != "" && CountTwins(path) == 0
                     ? HatOf(folder, "")
                     : Enumerable.Range(0, SessionLooks).OrderBy(free => hats.Values.Count(used => used == free)).First();
-                hats.Add(key, look);
+                // A path without a slash has the same key as its folder.
+                hats[key] = look;
             }
             return look;
         }
@@ -1059,11 +1119,11 @@ namespace ClaudeMascot
         // nobody has to remember it.
         // Input: when the journey starts, number that tells apart those who start together
         // Output: way
-        private static Way WayAt(DateTime? start, int number)
+        private Way WayAt(DateTime? start, int number)
         {
             ulong mixed = unchecked(((ulong)(start ?? DateTime.MinValue).Ticks + (ulong)number * 7919) * 0x9E3779B97F4A7C15);
 
-            return (Way)((mixed >> 32) % (ulong)Enum.GetValues(typeof(Way)).Length);
+            return Ways.Length == 0 ? Way.None : Ways[(int)((mixed >> 32) % (ulong)Ways.Length)];
         }
 
         // Works out how far a mascot is on its way out
@@ -1109,6 +1169,8 @@ namespace ClaudeMascot
                 case "Write":
                 case "NotebookEdit":
                     return Work.Write;
+                case TestTool:
+                    return Work.Test;
                 default:
                     return Work.Type;
             }

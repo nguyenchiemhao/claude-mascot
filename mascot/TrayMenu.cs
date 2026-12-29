@@ -133,7 +133,14 @@ namespace ClaudeMascot
 
                 choice.DropDownItems.Add(value, null, delegate
                 {
-                    setting.Value = value;
+                    if (setting.IsList)
+                    {
+                        setting.Toggle(value);
+                    }
+                    else
+                    {
+                        setting.Value = value;
+                    }
                     onChange(setting);
                 });
             }
@@ -141,7 +148,7 @@ namespace ClaudeMascot
             {
                 foreach (ToolStripMenuItem item in choice.DropDownItems)
                 {
-                    item.Checked = item.Text == setting.Value;
+                    item.Checked = setting.IsOn(item.Text);
                 }
             };
             return choice;

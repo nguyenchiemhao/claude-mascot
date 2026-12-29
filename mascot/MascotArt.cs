@@ -26,6 +26,12 @@ namespace ClaudeMascot
         private const int OtherStrawHat = 19;
         private const int Hats = 5;
         private const float AgentScale = 0.62f;
+        private const float StepsWidth = 90;
+        public const float StepsHeight = 13;
+        private const int MostStepLines = 12;
+        // A backpack below this is not worth a look, and one above that is too heavy
+        private const float LightPack = 0.25f;
+        private const float HeavyPack = 0.85f;
         public const float AgentWidth = 68;
         public const int AgentsOverlap = 12;
         public const int LetterWidth = 76;
@@ -92,6 +98,9 @@ namespace ClaudeMascot
             public Eyes Eyes;
             public PointF Gaze;
             public Gear Gear;
+
+            // How full the backpack is, 0 without one
+            public float Pack;
         }
 
         // Draws a cloud and lets the mascot stand on it, a little smaller, so that the
@@ -107,12 +116,13 @@ namespace ClaudeMascot
         }
 
         // Draws the mascot in a cleared area of Width x Height
-        // Input: graphics, pose, time in seconds, gaze (-1 to 1 each way), hat from HatFor, gear
+        // Input: graphics, pose, time in seconds, gaze (-1 to 1 each way), hat from HatFor,
+        // gear, how full the backpack is (0 to 1)
         // Output: none
-        public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze, int look, Gear gear = Gear.None)
+        public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze, int look, Gear gear = Gear.None, float pack = 0)
         {
             GraphicsState state = Begin(graphics, Width / 2f);
-            Stance stance = new Stance { Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open, Look = look < 0 ? -1 : AgentLooks + look };
+            Stance stance = new Stance { Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open, Look = look < 0 ? -1 : AgentLooks + look, Pack = pack };
 
             // These leave no room for an umbrella, or have a sunshade.
             stance.Gear = pose == Pose.Sleep || pose == Pose.Beach || pose == Pose.Jump || pose == Pose.Beg ? gear & ~Gear.Umbrella : gear;
@@ -169,6 +179,16 @@ namespace ClaudeMascot
                     break;
                 case Pose.Think:
                     DrawWork(graphics, stance, Work.Think, time);
+                    break;
+                case Pose.Test:
+                    DrawWork(graphics, stance, Work.Test, time);
+                    break;
+                case Pose.Flag:
+                    stance.Eyes = Eyes.Happy;
+                    stance.RightArm = -40 + Wave(time, 0.9) * 6;
+                    stance.LeftArm = -30;
+                    DrawFigure(graphics, stance);
+                    DrawFlag(graphics, time);
                     break;
                 case Pose.Wave:
                     stance.LeftArm = -48 + Wave(time, 0.6) * 24;
@@ -240,6 +260,12 @@ namespace ClaudeMascot
                     break;
             }
             graphics.Restore(state);
+            if (pack >= HeavyPack)
+            {
+                state = Begin(graphics, Width / 2f);
+                DrawSweat(graphics, -LegHeight - BodyHeight, time);
+                graphics.Restore(state);
+            }
         }
 
         // Draws paper that flies up on both sides and rains down
@@ -405,6 +431,10 @@ namespace ClaudeMascot
                     stance.Lift = 0;
                     stance.Squash = 0.95f + Wave(time, 3) * 0.03f;
                     break;
+                case Work.Test:
+                    stance.Gaze = new PointF(1, -0.2f);
+                    stance.RightArm = -12 + Wave(time, 0.5) * 8;
+                    break;
                 case Work.Bye:
                     stance.Eyes = Eyes.Happy;
                     stance.RightArm = -45 + Wave(time, 0.6) * 25;
@@ -424,6 +454,9 @@ namespace ClaudeMascot
                     break;
                 case Work.Write:
                     DrawNote(graphics, time);
+                    break;
+                case Work.Test:
+                    DrawTestTube(graphics, time);
                     break;
                 case Work.Rest:
                     DrawCup(graphics, time, Color.White);
@@ -601,6 +634,141 @@ namespace ClaudeMascot
             }
         }
 
+        // Draws a test tube that is shaken and bubbles
+        // Input: graphics, time
+        // Output: none
+        private static void DrawTestTube(Graphics graphics, double time)
+        {
+            GraphicsState state = graphics.Save();
+            float rise;
+
+            graphics.TranslateTransform(47, -20);
+            graphics.RotateTransform(12 + Wave(time, 0.5) * 10);
+            using (GraphicsPath tube = new GraphicsPath())
+            using (Pen line = new Pen(Ink, 3) { LineJoin = LineJoin.Round })
+            using (Brush glass = new SolidBrush(Color.FromArgb(225, 225, 240, 250)))
+            using (Brush liquid = new SolidBrush(Color.FromArgb(70, 200, 110)))
+            {
+                tube.AddLine(-8, -38, -8, 0);
+                tube.AddArc(-8, -8, 16, 16, 180, -180);
+                tube.AddLine(8, 0, 8, -38);
+                graphics.FillPath(glass, tube);
+                graphics.SetClip(new RectangleF(-10, -20, 20, 30), CombineMode.Intersect);
+                graphics.FillPath(liquid, tube);
+                graphics.Restore(state);
+                state = graphics.Save();
+                graphics.TranslateTransform(47, -20);
+                graphics.RotateTransform(12 + Wave(time, 0.5) * 10);
+                graphics.DrawPath(line, tube);
+                graphics.DrawLine(line, -12, -38, 12, -38);
+                for (int i = 0; i < 3; i++)
+                {
+                    rise = (float)((time * 0.9 + i / 3.0) % 1);
+                    graphics.FillEllipse(liquid, i * 6 - 9, -42 - rise * 26, 8 - rise * 4, 8 - rise * 4);
+                }
+            }
+            graphics.Restore(state);
+        }
+
+        // Draws a flag that flies in the right hand
+        // Input: graphics, time
+        // Output: none
+        private static void DrawFlag(Graphics graphics, double time)
+        {
+            PointF[] cloth = new PointF[14];
+            float x;
+
+            for (int i = 0; i < 7; i++)
+            {
+                x = 48 - i * 7.5f;
+                cloth[i] = new PointF(x, -128 + Wave(time * 1.5 - i * 0.16, 1) * i * 0.7f);
+                cloth[13 - i] = new PointF(x, cloth[i].Y + 26);
+            }
+            using (Pen pole = new Pen(Ink, 5))
+            using (Pen line = new Pen(Ink, 3) { LineJoin = LineJoin.Round })
+            using (Brush green = new SolidBrush(Color.FromArgb(60, 185, 95)))
+            {
+                graphics.DrawLine(pole, 48, -36, 48, -132);
+                graphics.FillPolygon(green, cloth);
+                graphics.DrawPolygon(line, cloth);
+                // An arrow up, because the work went up
+                x = cloth[3].Y + 13;
+                graphics.DrawLines(line, new[] { new PointF(18, x - 1), new PointF(25.5f, x - 8), new PointF(33, x - 1) });
+                graphics.DrawLine(line, 25.5f, x - 8, 25.5f, x + 8);
+            }
+        }
+
+        // Draws the steps of the work as a small bar on the ground
+        // Input: graphics with the area of a mascot, number of finished and of all steps,
+        // whether one is running
+        // Output: none
+        public static void DrawSteps(Graphics graphics, int done, int count, bool isRunning)
+        {
+            GraphicsState state = Begin(graphics, Width / 2f);
+            float width = StepsWidth / count;
+
+            using (Brush edge = new SolidBrush(Ink))
+            using (Brush finished = new SolidBrush(Color.FromArgb(80, 200, 110)))
+            using (Brush running = new SolidBrush(Color.FromArgb(255, 200, 70)))
+            {
+                graphics.FillRectangle(edge, -StepsWidth / 2 - 2, 2 - StepsHeight, StepsWidth + 4, StepsHeight);
+                graphics.FillRectangle(Brushes.White, -StepsWidth / 2, 4 - StepsHeight, StepsWidth, StepsHeight - 4);
+                graphics.FillRectangle(finished, -StepsWidth / 2, 4 - StepsHeight, width * done, StepsHeight - 4);
+                if (isRunning && done < count)
+                {
+                    graphics.FillRectangle(running, -StepsWidth / 2 + width * done, 4 - StepsHeight, width, StepsHeight - 4);
+                }
+                // With more steps the lines would hide the colours.
+                for (int i = 1; i < count && count <= MostStepLines; i++)
+                {
+                    graphics.FillRectangle(edge, -StepsWidth / 2 + width * i - 1, 4 - StepsHeight, 2, StepsHeight - 4);
+                }
+            }
+            graphics.Restore(state);
+        }
+
+        // Draws the backpack behind the body: the fuller the memory, the bigger
+        // Input: graphics, top of the body, how full it is, 0 to 1
+        // Output: none
+        private static void DrawPack(Graphics graphics, float top, float fill)
+        {
+            float width = BodyWidth + 6 + 34 * fill;
+            float height = 26 + 34 * fill;
+            RectangleF box = new RectangleF(-width / 2, top + 40 - height, width, height);
+
+            using (Pen line = new Pen(Ink, 3) { LineJoin = LineJoin.Round })
+            using (Brush cloth = new SolidBrush(fill >= HeavyPack ? Color.FromArgb(214, 60, 50) : Color.FromArgb(138, 148, 72)))
+            using (GraphicsPath pack = new GraphicsPath())
+            {
+                pack.AddArc(box.X, box.Y, 20, 20, 180, 90);
+                pack.AddArc(box.Right - 20, box.Y, 20, 20, 270, 90);
+                pack.AddArc(box.Right - 14, box.Bottom - 14, 14, 14, 0, 90);
+                pack.AddArc(box.X, box.Bottom - 14, 14, 14, 90, 90);
+                pack.CloseFigure();
+                graphics.FillPath(cloth, pack);
+                graphics.DrawPath(line, pack);
+            }
+        }
+
+        // Draws the drops of a mascot whose backpack is too heavy
+        // Input: graphics, top of the body, time
+        // Output: none
+        private static void DrawSweat(Graphics graphics, float top, double time)
+        {
+            float fall;
+
+            using (Brush water = new SolidBrush(Color.FromArgb(120, 200, 255)))
+            using (Pen line = new Pen(Ink, 1.5f))
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    fall = (float)((time * 0.8 + i * 0.5) % 1);
+                    graphics.FillEllipse(water, (i == 0 ? -50 : 42) + (i == 0 ? -6 : 6) * fall, top - 8 + fall * 26, 7, 10);
+                    graphics.DrawEllipse(line, (i == 0 ? -50 : 42) + (i == 0 ? -6 : 6) * fall, top - 8 + fall * 26, 7, 10);
+                }
+            }
+        }
+
         // Draws a steaming cup
         // Input: graphics, time, colour of the cup
         // Output: none
@@ -702,6 +870,10 @@ namespace ClaudeMascot
             {
                 DrawUmbrella(graphics);
             }
+            if (stance.Pack >= LightPack)
+            {
+                DrawPack(graphics, top, stance.Pack);
+            }
             using (Brush skin = new SolidBrush(Skin))
             {
                 if (stance.HasLegs)
@@ -720,6 +892,14 @@ namespace ClaudeMascot
                     DrawArm(graphics, skin, 1, top + height * 0.62f, stance.RightArm);
                 }
                 graphics.FillRectangle(skin, -BodyWidth / 2, top, BodyWidth, height);
+            }
+            if (stance.Pack >= LightPack)
+            {
+                using (Brush strap = new SolidBrush(SkinDark))
+                {
+                    graphics.FillRectangle(strap, -BodyWidth / 2 + 5, top, 6, height * 0.75f);
+                    graphics.FillRectangle(strap, BodyWidth / 2 - 11, top, 6, height * 0.75f);
+                }
             }
             if ((stance.Gear & Gear.Scarf) != 0)
             {

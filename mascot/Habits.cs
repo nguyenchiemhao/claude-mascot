@@ -29,6 +29,8 @@ namespace ClaudeMascot
         Search,
         Write,
         Think,
+        Test,
+        Flag,
     }
 
     // Decides what the mascot does, including how it spends its free time.
@@ -89,6 +91,10 @@ namespace ClaudeMascot
                 if (isFree && status.IsStuck)
                 {
                     return Pose.Scratch;
+                }
+                if (isFree && status.IsPushed)
+                {
+                    return Pose.Flag;
                 }
                 if (status.Clap != 0 && status.Mood == Mood.Working)
                 {
@@ -173,6 +179,8 @@ namespace ClaudeMascot
                     return Pose.Search;
                 case Work.Write:
                     return Pose.Write;
+                case Work.Test:
+                    return Pose.Test;
                 default:
                     return Pose.Type;
             }

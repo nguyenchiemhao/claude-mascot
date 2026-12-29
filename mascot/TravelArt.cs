@@ -27,7 +27,7 @@ namespace ClaudeMascot
         {
             GraphicsState state = graphics.Save();
             float here = leaving > 0 ? 1 - leaving : coming;
-            bool isTravelling = here < 1;
+            bool isTravelling = here < 1 && way != Way.None;
 
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             if (isTravelling)
@@ -36,7 +36,7 @@ namespace ClaudeMascot
             }
             Move(graphics, way, coming, leaving, home);
             // It appears behind the smoke, and leaves the saucer after the beam is on.
-            if (here > (way == Way.Smoke ? 0.5f : way == Way.Ufo ? 0.2f : 0))
+            if (!isTravelling || here > (way == Way.Smoke ? 0.5f : way == Way.Ufo ? 0.2f : 0))
             {
                 draw();
             }

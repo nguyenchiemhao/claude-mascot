@@ -62,6 +62,10 @@ namespace ClaudeMascot
             CheckChat();
             CheckTravel();
             CheckWays();
+            CheckChosenWays();
+            CheckSteps();
+            CheckBackpack();
+            CheckCommands();
             CheckFistBump();
             CheckSide();
             CheckWork();
@@ -757,7 +761,7 @@ namespace ClaudeMascot
         private static void CheckWays()
         {
             Sessions sessions = new Sessions();
-            int all = Enum.GetValues(typeof(Way)).Length;
+            int all = Enum.GetValues(typeof(Way)).Length - 1;
             List<Way> coming = new List<Way>();
             List<Way> leaving = new List<Way>();
             List<Way> agents = new List<Way>();
@@ -787,6 +791,166 @@ namespace ClaudeMascot
             Equal("nobody changes the way on the way", true, isSteady);
             Equal("no way is rare", true, coming.GroupBy(way => way).All(group => group.Count() >= 5));
             Equal("an agent does not copy its session", true, Enumerable.Range(0, 100).Count(i => coming[i] == agents[i]) < 50);
+        }
+
+        // Uses only the ways that the user has chosen
+        // Input: none
+        // Output: none
+        private static void CheckChosenWays()
+        {
+            Sessions sessions = new Sessions();
+            Settings settings = new Settings();
+            HashSet<Way> used = new HashSet<Way>();
+
+            Equal("all ways at first", 6, settings.ChosenWays.Length);
+            settings.Ways.Toggle("Jump");
+            settings.Ways.Toggle("Ufo");
+            Equal("two are off", "Spin Portal Balloon Smoke", string.Join(" ", settings.ChosenWays));
+            Equal("saved", "Spin Portal Balloon Smoke", string.Join(" ", Settings.FromText(settings.ToText()).ChosenWays));
+            settings.Ways.Toggle("Jump");
+            Equal("on again in its old place", true, settings.ChosenWays[0] == Way.Jump);
+            Equal("damaged value", 6, Settings.FromText("Coming and leaving=Jump,Fly").ChosenWays.Length);
+            Equal("none", 0, Settings.FromText("Coming and leaving=").ChosenWays.Length);
+            sessions.Ways = new[] { Way.Spin, Way.Portal };
+            for (int i = 0; i < 40; i++)
+            {
+                sessions.Apply(Create("UserPromptSubmit", "", "", "", "s" + i, i + 1), Start.AddSeconds(i));
+                used.Add(sessions.Visible(Start.AddSeconds(i), 99).Single(status => status.Session == "s" + i).Way);
+            }
+            Equal("only the chosen ones", "Portal Spin", string.Join(" ", used.Select(way => way.ToString()).OrderBy(name => name)));
+            sessions.Ways = new Way[0];
+            Equal("no way at all", Way.None, sessions.Visible(Start.AddSeconds(50), 99)[0].Way);
+        }
+
+        // Follows the steps of the work, in all tools that list them
+        // Input: none
+        // Output: none
+        private static void CheckSteps()
+        {
+            Sessions sessions = new Sessions();
+            long order = 0;
+            Func<string, string, string, string> json = (name, tool, rest) => "{\"hook_event_name\":\"" + name + "\",\"session_id\":\"s\",\"cwd\":\"D:\\\\app\",\"tool_name\":\"" + tool + "\"," + rest + "}";
+            Action<string, string, string> send = (name, tool, rest) => sessions.Apply(HookEvent.FromText(HookEvent.FromJson(json(name, tool, rest), ++order).ToText()), Start);
+            Action<string> plan = input => send("PostToolUse", "mcp__ccd_turn__update_plan", "\"tool_input\":" + input);
+            Func<string> show = () => Current(sessions, Start).StepsDone + "/" + Current(sessions, Start).Steps + " " + Current(sessions, Start).Step;
+
+            send("UserPromptSubmit", "", "\"prompt\":\"x\"");
+            Equal("no steps yet", "0/0 ", show());
+            send("PreToolUse", "mcp__ccd_turn__update_plan", "\"tool_input\":{\"items\":[{\"content\":\"Look\",\"status\":\"in_progress\"}]}");
+            Equal("a call that has not run", "0/0 ", show());
+            plan("{\"items\":[{\"content\":\"Look\\tat\\nit\",\"status\":\"in_progress\"},{\"content\":\"Build\",\"status\":\"pending\"},{\"content\":\"Test\",\"status\":\"pending\"},{\"content\":\"Ship\",\"status\":\"pending\"}]}");
+            Equal("a new list", "0/4 Look at it", show());
+            plan("{\"advance\":true}");
+            Equal("the next step", "1/4 Build", show());
+            plan("{\"done\":[2,3],\"start\":4}");
+            Equal("out of order", "3/4 Ship", show());
+            plan("{\"done\":[9],\"start\":0}");
+            Equal("unknown steps", "3/4 Ship", show());
+            Equal("steps stay off the disk", false, sessions.ToText().Contains("Ship"));
+            send("PostToolUse", "mcp__ccd_turn__wrap_up", "\"tool_input\":{\"recap\":\"x\"}");
+            Equal("the end checks all off", "4/4 ", show());
+            send("UserPromptSubmit", "", "\"prompt\":\"x\"");
+            Equal("a finished list goes with the next message", "0/0 ", show());
+
+            send("PostToolUse", "TodoWrite", "\"tool_input\":{\"todos\":[{\"content\":\"One\",\"status\":\"completed\",\"activeForm\":\"Doing one\"},{\"content\":\"Two\",\"status\":\"in_progress\",\"activeForm\":\"Doing two\"}]}");
+            Equal("the to-do list", "1/2 Two", show());
+            send("UserPromptSubmit", "", "\"prompt\":\"x\"");
+            Equal("an open list stays", "1/2 Two", show());
+            send("PostToolUse", "TodoWrite", "\"tool_input\":{\"todos\":[]}");
+            Equal("an empty list", "0/0 ", show());
+
+            send("PostToolUse", "TaskCreate", "\"tool_input\":{\"subject\":\"First\"},\"tool_response\":{\"task\":{\"id\":\"7\",\"subject\":\"First\"}}");
+            send("PostToolUse", "TaskCreate", "\"tool_input\":{\"subject\":\"Second\"},\"tool_response\":{\"task\":{\"id\":\"8\",\"subject\":\"Second\"}}");
+            send("PostToolUse", "TaskUpdate", "\"tool_input\":{\"taskId\":\"7\",\"status\":\"completed\"}");
+            send("PostToolUse", "TaskUpdate", "\"tool_input\":{\"taskId\":\"8\",\"status\":\"in_progress\"}");
+            Equal("the task list", "1/2 Second", show());
+            send("PostToolUse", "TaskUpdate", "\"tool_input\":{\"taskId\":\"8\",\"status\":\"deleted\"}");
+            Equal("a deleted task", "1/1 ", show());
+            send("PostToolUse", "TaskUpdate", "\"tool_input\":{\"taskId\":\"7\"}");
+            Equal("a damaged change", "1/1 ", show());
+            send("PostToolUse", "TodoWrite", "\"agent_id\":\"x\",\"tool_input\":{\"todos\":[{\"content\":\"A\",\"status\":\"pending\"},{\"content\":\"B\",\"status\":\"pending\"}]}");
+            Equal("the list of an agent is its own", "1/1 ", show());
+        }
+
+        // Reads how full the memory of a session is from the end of its log
+        // Input: none
+        // Output: none
+        private static void CheckBackpack()
+        {
+            Sessions sessions = new Sessions();
+            Sessions restarted = new Sessions();
+            string file = System.IO.Path.GetTempFileName();
+            Func<int, string, string> answer = (tokens, more) => "{\"type\":\"assistant\"," + more + "\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"\\\"usage\\\"\"}],\"usage\":{\"input_tokens\":2,\"cache_read_input_tokens\":" + tokens + ",\"cache_creation_input_tokens\":1000,\"output_tokens\":50}}}\n";
+            Func<string, int> read = text =>
+            {
+                System.IO.File.WriteAllText(file, text);
+                return ContextReader.Read(file);
+            };
+            HookEvent hook = Create("PostToolUse", "Bash", "", "", "s", 1);
+
+            Equal("last answer counts", 51002, read(answer(20000, "") + answer(50000, "") + "{\"type\":\"user\",\"message\":{\"content\":\"hi\"}}\n"));
+            Equal("answers of agents do not", 21002, read(answer(20000, "") + answer(50000, "\"isSidechain\":true,")));
+            Equal("half a line at the end", 21002, read(answer(20000, "") + "{\"type\":\"assistant\",\"message\":{\"usage\":{"));
+            Equal("after a compaction", 9000, read(answer(360000, "") + "{\"type\":\"system\",\"subtype\":\"compact_boundary\",\"compactMetadata\":{\"trigger\":\"auto\",\"preTokens\":361002,\"postTokens\":9000}}\n"));
+            Equal("a long log", 21002, read(new string('x', 3000000) + "\n" + answer(20000, "")));
+            Equal("nothing to read", 0, read(""));
+            System.IO.File.Delete(file);
+            Equal("no log", 0, ContextReader.Read(file));
+
+            hook.Context = 185000;
+            sessions.Apply(HookEvent.FromText(hook.ToText()), Start);
+            Equal("the session knows it", 185000, Current(sessions, Start).Context);
+            sessions.Apply(Create("PreToolUse", "Bash", "", "", "s", 2), Start);
+            Equal("and keeps it", 185000, Current(sessions, Start).Context);
+            restarted.Restore(sessions.ToText(), (app, time) => true);
+            Equal("also after a restart", 185000, Current(restarted, Start).Context);
+            Equal("half full", 0.5f, new Settings().FillOf(185000));
+            Equal("never more than full", 1f, new Settings().FillOf(900000));
+            Equal("another size", 1f, Settings.FromText("Backpack=Full at 170k").FillOf(170000));
+            Equal("no backpack", 0f, Settings.FromText("Backpack=Off").FillOf(300000));
+        }
+
+        // Sees in a command only whether it pushes or tests
+        // Input: none
+        // Output: none
+        private static void CheckCommands()
+        {
+            Sessions sessions = new Sessions();
+            Habits habits = new Habits(new Random(3));
+            long order = 0;
+            const string pushed = "To https://x.y/z.git\\n   1a2b3c4..5d6e7f8  main -> main";
+            Func<string, string, string, string, HookEvent> call = (name, tool, command, output) => HookEvent.FromText(HookEvent.FromJson("{\"hook_event_name\":\"" + name + "\",\"session_id\":\"s\",\"cwd\":\"app\",\"tool_name\":\"" + tool + "\",\"tool_input\":{\"command\":\"" + command + "\"},\"tool_response\":{\"stdout\":\"" + output + "\",\"stderr\":\"\"}}", ++order).ToText());
+            Func<string, string> jobOf = command => call("PreToolUse", "Bash", command, "").Job;
+            Func<string, string, string> pushOf = (command, output) => call("PostToolUse", "PowerShell", command, output).Job;
+
+            foreach (string command in new[] { "npm test", "cd app && npm run test:unit", "npx vitest run", "python -m pytest -q", "./vendor/bin/pest", "php artisan test", "dotnet test", "CI=1 yarn test", "go test ./...", "cargo test" })
+            {
+                Equal("tests: " + command, "test", jobOf(command));
+            }
+            foreach (string command in new[] { "cat test.txt", "git commit -m 'npm test'", "npm install", "echo pytest", "ls tests", "npm run testimonials" })
+            {
+                Equal("no tests: " + command, "", jobOf(command));
+            }
+            Equal("a push", "push", pushOf("git push origin main", pushed));
+            Equal("a push after a commit", "push", pushOf("cd x && git commit -m a; git -C d push 2>&1 | tail -2", pushed));
+            Equal("a new branch", "push", pushOf("git push -u origin a", " * [new branch]      a -> a"));
+            Equal("a rejected push", "", pushOf("git push", " ! [rejected]        main -> main (fetch first)"));
+            Equal("nothing to push", "", pushOf("git push", "Everything up-to-date"));
+            Equal("only a try", "", pushOf("git push --dry-run", pushed));
+            Equal("another command", "", pushOf("git fetch", pushed));
+            Equal("a push that has not run", "", call("PreToolUse", "Bash", "git push", "").Job);
+            Equal("the command itself stays here", false, call("PreToolUse", "Bash", "npm test --secret", "").ToText().Contains("secret"));
+
+            sessions.Apply(call("PreToolUse", "Bash", "npm test", ""), Start);
+            Equal("holds a test tube", Pose.Test, habits.Next(Current(sessions, Start), 1, 14));
+            sessions.Apply(call("PostToolUse", "Bash", "git push", pushed), Start.AddSeconds(5));
+            Equal("waves a flag", Pose.Flag, habits.Next(Current(sessions, Start.AddSeconds(6)), 6, 14));
+            Equal("then works on", false, habits.Next(Current(sessions, Start.AddSeconds(12)), 12, 14) == Pose.Flag);
+            sessions.Apply(Create("SubagentStart", "", "", "x", "s", ++order), Start.AddSeconds(20));
+            HookEvent agentTest = call("PreToolUse", "Bash", "npm test", "");
+            agentTest.Agent = "x";
+            sessions.Apply(agentTest, Start.AddSeconds(21));
+            Equal("an agent tests, too", Work.Test, Current(sessions, Start.AddSeconds(22)).Agents[0].Work);
         }
 
         // Lets sessions that rest together talk and leave together

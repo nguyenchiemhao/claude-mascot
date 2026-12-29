@@ -12,6 +12,33 @@ namespace ClaudeMascot
         public readonly string[] Options;
         public string Value;
 
+        // True when several options can be on; the value lists them with commas
+        public bool IsList;
+
+        // Tells whether an option is on
+        // Input: option
+        // Output: boolean
+        public bool IsOn(string option)
+        {
+            return IsList ? Value.Split(',').Contains(option) : Value == option;
+        }
+
+        // Turns an option of a list on or off
+        // Input: option
+        // Output: none
+        public void Toggle(string option)
+        {
+            Value = string.Join(",", Options.Where(other => IsOn(other) != (other == option)));
+        }
+
+        // Tells whether a value can be used
+        // Input: value
+        // Output: boolean
+        public bool IsValid(string value)
+        {
+            return Options.Contains(value) || (IsList && value.Split(',').All(part => part == "" || Options.Contains(part)));
+        }
+
         // Creates a setting
         // Input: name, value at first, all options
         // Output: none
@@ -32,6 +59,25 @@ namespace ClaudeMascot
         public readonly Setting Cheer = new Setting("Cheering sound", "Sparkle", "Sparkle", "Fanfare", "Gentle", "Off");
         public readonly Setting Volume = new Setting("Volume", "Normal", "Quiet", "Normal", "Loud");
         public readonly Setting Rest = new Setting("Free time", "By the hour", "By the hour", "Coffee", "Beach", "Music", "Fishing", "Sleep");
+
+        public readonly Setting Ways = new Setting("Coming and leaving", "Jump,Spin,Portal,Balloon,Smoke,Ufo", "Jump", "Spin", "Portal", "Balloon", "Smoke", "Ufo") { IsList = true };
+
+        // Claude Code sums up a session at about 367k tokens, or earlier in a small model.
+        public readonly Setting Backpack = new Setting("Backpack", "Full at 370k", "Full at 170k", "Full at 370k", "Full at 950k", "Off");
+
+        // Gets how mascots may come and leave
+        public Way[] ChosenWays
+        {
+            get { return Ways.Options.Where(Ways.IsOn).Select(name => (Way)Enum.Parse(typeof(Way), name)).ToArray(); }
+        }
+
+        // Tells how full the backpack of a session is
+        // Input: tokens in its memory
+        // Output: 0 to 1, 0 without a backpack
+        public float FillOf(int tokens)
+        {
+            return Backpack.Value == "Off" ? 0 : Math.Min(1, tokens / (1000f * int.Parse(Backpack.Value.Substring("Full at ".Length).TrimEnd('k'), CultureInfo.InvariantCulture)));
+        }
 
         public readonly Setting Weather = new Setting("Weather", Sky.BySeason, Sky.BySeason, Sky.Auto, "Rain", "Snow", "Hanoi", "Da Nang", "Ho Chi Minh City", "Singapore", "Tokyo", "London", "New York", Sky.Off);
 
@@ -71,7 +117,7 @@ namespace ClaudeMascot
         // Lists the settings in the order of the menu
         public Setting[] All
         {
-            get { return new[] { Side, Size, Sound, Cheer, Volume, Rest, Weather, Break, Hotkey, Cloud }; }
+            get { return new[] { Side, Size, Sound, Cheer, Volume, Rest, Ways, Backpack, Weather, Break, Hotkey, Cloud }; }
         }
 
         // Gets the size, 1 for 100%
@@ -109,7 +155,7 @@ namespace ClaudeMascot
 
             foreach (string[] parts in text.Split('\n').Select(line => line.Trim().Split('=')).Where(parts => parts.Length == 2))
             {
-                foreach (Setting setting in settings.All.Where(setting => setting.Name == parts[0] && setting.Options.Contains(parts[1])))
+                foreach (Setting setting in settings.All.Where(setting => setting.Name == parts[0] && setting.IsValid(parts[1])))
                 {
                     setting.Value = parts[1];
                 }

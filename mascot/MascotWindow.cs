@@ -106,6 +106,7 @@ namespace ClaudeMascot
             sessions.Restore(ReadSaved(StateFile), AppWindow.IsRunning);
             FocusEnd = FocusTime.FromText(ReadSaved(FocusFile));
             habits.Favourite = Settings.RestPose;
+            sessions.Ways = Settings.ChosenWays;
             sky = new SkyWindow(Settings);
             AddOwnedForm(sky);
             tray.ContextMenuStrip = TrayMenu.Create(this);
@@ -570,6 +571,10 @@ namespace ClaudeMascot
             {
                 UseHotkey();
             }
+            if (setting == Settings.Ways)
+            {
+                sessions.Ways = Settings.ChosenWays;
+            }
             if (setting == Settings.Rest)
             {
                 habits.Favourite = Settings.RestPose;
@@ -701,6 +706,14 @@ namespace ClaudeMascot
             return pose == Pose.Sleep && status.Agents.Count == 0;
         }
 
+        // Tells whether to show the steps of a session: while it works, not while it rests
+        // Input: status
+        // Output: boolean
+        private static bool HasSteps(Status status)
+        {
+            return status.Steps > 0 && (status.Mood != Mood.Idle || status.RunningAgents > 0);
+        }
+
         // Draws the mascot of a session with everything it shows
         // Input: graphics with the origin at its feet, status, pose, time, time of its own
         // movements, place on the screen, scale, gear
@@ -712,7 +725,12 @@ namespace ClaudeMascot
             {
                 MascotArt.StandOnCloud(graphics);
             }
-            MascotArt.Draw(graphics, pose, time, status.Facing != 0 ? new PointF(status.Facing, 0) : LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear);
+            if (HasSteps(status))
+            {
+                MascotArt.DrawSteps(graphics, status.StepsDone, status.Steps, status.Step != "");
+                graphics.TranslateTransform(0, -MascotArt.StepsHeight);
+            }
+            MascotArt.Draw(graphics, pose, time, status.Facing != 0 ? new PointF(status.Facing, 0) : LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear, Settings.FillOf(status.Context));
             if (status.IsTalking)
             {
                 MascotArt.DrawChat(graphics, seconds);
@@ -824,7 +842,7 @@ namespace ClaudeMascot
         // Describes a session or one of its agents in a few words
         // Input: status, agent or null
         // Output: text, empty for the resting mascot
-        private static string Describe(Status status, AgentStatus agent)
+        private string Describe(Status status, AgentStatus agent)
         {
             string text = status.Name;
 
@@ -844,11 +862,15 @@ namespace ClaudeMascot
             {
                 return text + ": " + status.Question;
             }
+            if (HasSteps(status))
+            {
+                text += ", " + status.StepsDone + "/" + status.Steps + (status.Step == "" ? "" : ": " + status.Step);
+            }
             if (status.RunningAgents > 0)
             {
                 text += ", " + status.RunningAgents + (status.RunningAgents == 1 ? " agent" : " agents");
             }
-            return text + ", " + MascotArt.Describe(status.Time) + (status.IsStuck ? ", stuck?" : "");
+            return text + ", " + MascotArt.Describe(status.Time) + (status.IsStuck ? ", stuck?" : "") + (Settings.FillOf(status.Context) > 0 ? ", memory " + (int)(100 * Settings.FillOf(status.Context)) + "%" : "");
         }
 
         // Gets the scale of the screen

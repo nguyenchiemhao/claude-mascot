@@ -36,6 +36,11 @@ namespace ClaudeMascot
                     hook.App = AppWindow.FindOwner();
                     hook.Host = ReadVariable("CLAUDE_CODE_ENTRYPOINT");
                     hook.HostSession = ReadVariable("CLAUDE_CODE_HOST_SESSION_ID");
+                    // The log of an agent is another file, and its memory is not shown.
+                    if (hook.Agent == "" && (hook.Name == "PostToolUse" || hook.Name == "Stop" || hook.Name == "UserPromptSubmit"))
+                    {
+                        hook.Context = ContextReader.Read(hook.LogFile);
+                    }
                     // The current folder changes with every cd, the project does not.
                     if (project != "")
                     {

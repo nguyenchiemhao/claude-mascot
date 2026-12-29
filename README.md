@@ -33,9 +33,18 @@ doing on this PC.
   shows how many more there are.
 - What an agent wears tells which one it is, and it keeps that while it runs:
   hard hat, wizard hat, cap, headphones, bow, sprout. After 6 they repeat.
+- When Claude keeps a list of steps, its mascot stands on a small bar: green for finished
+  steps, yellow for the one at work. Rest the mouse on the mascot to read "3/5: Build".
+  Claude does not make a list for every task, and in some apps hardly ever.
+- The backpack shows how full the memory of a session is. It appears at 25% and grows; at
+  85% it turns red and the mascot sweats, so it is a good time for a new session. Claude
+  Code sums up long sessions by itself, at about 367,000 tokens unless you have changed
+  that. For a model with 200,000 tokens choose "Full at 170k" in the tray menu.
+- While tests run, the mascot shakes a test tube, and after a push to Git it waves a green
+  flag for 6 seconds. A push that was rejected or had nothing to send gets no flag.
 - What an agent holds tells what it does: a magnifying glass for reading and
   searching, a keyboard for commands and other tools, paper and pencil for
-  writing files, three dots for thinking.
+  writing files, a test tube for tests, three dots for thinking.
 - Sessions and agents come and leave in one of six ways, chosen by chance each time: with
   a jump, a spin among stars, through a portal in the ground, on a balloon, in a puff of
   smoke, or in the beam of a flying saucer. A jump takes a session to the sky and an agent
@@ -117,6 +126,8 @@ doing on this PC.
   - Cheering sound, for finished work: Sparkle, Fanfare, Gentle or Off. It uses the
     instrument and volume above, so Sound: Off turns it off, too.
   - Free time: by the hour, or always the same rest.
+  - Coming and leaving: turn each of the six ways on or off. With none, mascots just appear.
+  - Backpack: how many tokens fill it (170k, 370k or 950k), or off.
   - Break reminder: after 90 minutes, or off.
   - Hotkey: Ctrl+Alt+J, Ctrl+Alt+M, Ctrl+Shift+F12 or off. A message tells you when
     another app already has it.
@@ -202,9 +213,11 @@ Claude Code.
 
 Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the event,
 session, tool, agent and folder name to the mascot on this PC, and the text of a
-question to you, which is shown but never saved. Prompts, commands and results are not
+question to you and of the steps of the work, which are shown but never saved. Of a
+command it only passes on whether it runs tests or has pushed to Git. It reads the size of
+the conversation from the end of the session log. Prompts, commands and results are not
 passed on. Only these are saved: the open sessions
-(id, link, path of the folder, tool names, times), the hats of your projects, the totals of the day,
+(id, link, path of the folder, tool names, times, size of the conversation), the hats of your projects, the totals of the day,
 your settings and the place on the taskbar. Nothing leaves the PC, with
 two exceptions. With Cloud sessions on, the mascot listens to your channel at ntfy.sh,
 which sees your IP address. And if you choose Auto or a city under Weather, the mascot asks

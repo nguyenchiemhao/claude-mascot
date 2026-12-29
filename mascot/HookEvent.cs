@@ -7,10 +7,10 @@ namespace ClaudeMascot
 {
     // The few facts the mascot needs from one Claude Code hook call.
     // Prompts, commands and results are left out on purpose; only questions to the
-    // user are taken, to show them.
+    // user and the steps of the work are taken, to show them.
     internal class HookEvent
     {
-        private const int FieldCount = 13;
+        private const int FieldCount = 16;
         private const int LongestQuestion = 200;
 
         public string Name = "";
@@ -32,6 +32,18 @@ namespace ClaudeMascot
 
         // What Claude asks the user, empty for every other call
         public string Question = "";
+
+        // Change in the steps of the work, for the class Steps
+        public string Change = "";
+
+        // What a shell command is good for, for the class Command
+        public string Job = "";
+
+        // Tokens in the memory of the session, 0 when unknown
+        public int Context;
+
+        // Log of the session; only the hook itself reads it
+        public string LogFile = "";
 
         // Reads the JSON that Claude Code gives to a hook
         // Input: JSON text, order (grows with time)
@@ -69,6 +81,9 @@ namespace ClaudeMascot
                 Path = Read(fields, "cwd"),
                 Order = order,
                 Question = ReadQuestion(fields),
+                Change = ReadChange(fields),
+                Job = ReadJob(fields),
+                LogFile = Read(fields, "transcript_path"),
             };
         }
 
@@ -80,10 +95,12 @@ namespace ClaudeMascot
             string[] parts = text.Split('\t');
             long order;
             int app;
+            int context;
 
             if (parts.Length != FieldCount
                 || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out order)
-                || !int.TryParse(parts[8], NumberStyles.None, CultureInfo.InvariantCulture, out app))
+                || !int.TryParse(parts[8], NumberStyles.None, CultureInfo.InvariantCulture, out app)
+                || !int.TryParse(parts[15], NumberStyles.None, CultureInfo.InvariantCulture, out context))
             {
                 return null;
             }
@@ -102,6 +119,9 @@ namespace ClaudeMascot
                 HostSession = parts[10],
                 Question = parts[11],
                 Path = parts[12],
+                Change = parts[13],
+                Job = parts[14],
+                Context = context,
             };
         }
 
@@ -110,13 +130,13 @@ namespace ClaudeMascot
         // Output: text
         public string ToText()
         {
-            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession, Question, Path);
+            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession, Question, Path, Change, Job, Context.ToString(CultureInfo.InvariantCulture));
         }
 
         // Reads one text field
         // Input: fields, field name
         // Output: value without tabs, empty when missing
-        private static string Read(Dictionary<string, object> fields, string name)
+        public static string Read(Dictionary<string, object> fields, string name)
         {
             object value;
 
@@ -155,10 +175,42 @@ namespace ClaudeMascot
             return text.Length > LongestQuestion ? text.Substring(0, LongestQuestion) + "\u2026" : text;
         }
 
+        // Finds a change in the steps of the work
+        // Input: fields of the hook call
+        // Output: change for the class Steps, empty when there is none
+        private static string ReadChange(Dictionary<string, object> fields)
+        {
+            Dictionary<string, object> input = ReadPart(fields, "tool_input") as Dictionary<string, object>;
+
+            // Before that the call can still be refused. An agent has its own list.
+            if (input == null || Read(fields, "hook_event_name") != "PostToolUse" || Read(fields, "agent_id") != "")
+            {
+                return "";
+            }
+            return Steps.ReadChange(Read(fields, "tool_name"), input, ReadPart(fields, "tool_response") as Dictionary<string, object>);
+        }
+
+        // Finds out what a shell command is good for
+        // Input: fields of the hook call
+        // Output: word of the class Command, empty for all other calls
+        private static string ReadJob(Dictionary<string, object> fields)
+        {
+            string tool = Read(fields, "tool_name");
+            Dictionary<string, object> input = ReadPart(fields, "tool_input") as Dictionary<string, object>;
+            Dictionary<string, object> answer = ReadPart(fields, "tool_response") as Dictionary<string, object>;
+            bool hasRun = Read(fields, "hook_event_name") == "PostToolUse" && answer != null;
+
+            if (input == null || (tool != "Bash" && tool != "PowerShell"))
+            {
+                return "";
+            }
+            return Command.JobOf(Read(input, "command"), hasRun ? Read(answer, "stdout") + "\n" + Read(answer, "stderr") : null);
+        }
+
         // Reads one field of any kind
         // Input: fields, field name
         // Output: value, null when missing
-        private static object ReadPart(Dictionary<string, object> fields, string name)
+        public static object ReadPart(Dictionary<string, object> fields, string name)
         {
             object value;
 
