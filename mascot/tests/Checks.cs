@@ -538,6 +538,11 @@ namespace ClaudeMascot
             Equal("no other parameters", "", SessionLink.For("claude-desktop", "local_a&x=1", id));
             Equal("no line break", "", SessionLink.For("claude-desktop", "local_a\n", id));
             Equal("no other parameters in the editor", "", SessionLink.For("claude-vscode", "", id + "&prompt=x"));
+            Equal("address without https", true, SessionLink.IsSamePage("claude.ai/code/session_1a", "https://claude.ai/code/session_1a"));
+            Equal("full address", true, SessionLink.IsSamePage("https://claude.ai/code/session_1a?tab=diff#top", "https://claude.ai/code/session_1a"));
+            Equal("address of another session", false, SessionLink.IsSamePage("claude.ai/code/session_1ab", "https://claude.ai/code/session_1a"));
+            Equal("session in the address of another site", false, SessionLink.IsSamePage("a.com/?u=claude.ai/code/session_1a", "https://claude.ai/code/session_1a"));
+            Equal("empty address", false, SessionLink.IsSamePage("", "https://claude.ai/code/session_1a"));
             hook.Host = "claude-desktop";
             hook.HostSession = "local_" + id;
             sessions.Apply(HookEvent.FromText(hook.ToText()), Start);

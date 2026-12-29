@@ -1,3 +1,4 @@
+using System;
 using System.Text.RegularExpressions;
 
 namespace ClaudeMascot
@@ -7,6 +8,7 @@ namespace ClaudeMascot
     {
         public const string EditorLink = "vscode://anthropic.claude-code/open?session=";
         public const string Cloud = "cloud";
+        private const string CloudLink = "https://claude.ai/code/session_";
         private const string VisualStudioCode = "claude-vscode";
         private const string CloudPrefix = "cse_";
 
@@ -28,9 +30,28 @@ namespace ClaudeMascot
             }
             if (host == Cloud && IsCloudSession(session))
             {
-                return "https://claude.ai/code/session_" + session.Substring(CloudPrefix.Length);
+                return CloudLink + session.Substring(CloudPrefix.Length);
             }
             return "";
+        }
+
+        // Tells whether a link leads to a cloud session
+        // Input: link
+        // Output: boolean
+        public static bool IsCloudLink(string link)
+        {
+            return link.StartsWith(CloudLink, StringComparison.Ordinal);
+        }
+
+        // Tells whether an address in a browser, which can leave out https://, is the
+        // page of a link
+        // Input: address, link
+        // Output: boolean
+        public static bool IsSamePage(string address, string link)
+        {
+            string page = address.Split('?', '#')[0];
+
+            return page == link || "https://" + page == link;
         }
 
         // Tells whether an id is one of a cloud session

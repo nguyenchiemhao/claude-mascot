@@ -92,6 +92,12 @@ namespace ClaudeMascot
             bool isRight;
             bool isShown;
 
+            if (SessionLink.IsCloudLink(status.Link))
+            {
+                // Browsers can take a moment to answer.
+                Task.Run(() => OpenPage(status.Link));
+                return true;
+            }
             if (HasTwin(status) && AskEditor(status))
             {
                 return true;
@@ -104,6 +110,23 @@ namespace ClaudeMascot
                 return isShown;
             }
             return Start(status.Link) || isShown;
+        }
+
+        // Shows a page in the browser tab that has it, or in a new one
+        // Input: link
+        // Output: none
+        private static void OpenPage(string link)
+        {
+            Dictionary<int, Native.ProcessEntry> all = ListProcesses();
+            List<IntPtr> browsers = ListWindows().Where(window => all.ContainsKey(window.Value) && BrowserTab.IsBrowser(all[window.Value].File)).Select(window => window.Key).ToList();
+            IntPtr found = BrowserTab.Select(browsers, link);
+
+            if (found == IntPtr.Zero)
+            {
+                Start(link);
+                return;
+            }
+            Raise(found);
         }
 
         // Tells whether several windows of the program have the folder name of a session
@@ -261,12 +284,20 @@ namespace ClaudeMascot
             {
                 return false;
             }
-            if (Native.IsIconic(best))
-            {
-                Native.ShowWindow(best, Native.SW_RESTORE);
-            }
-            isRight &= Native.SetForegroundWindow(best);
+            isRight &= Raise(best);
             return true;
+        }
+
+        // Brings a window to the front
+        // Input: window
+        // Output: false when Windows does not allow it
+        private static bool Raise(IntPtr window)
+        {
+            if (Native.IsIconic(window))
+            {
+                Native.ShowWindow(window, Native.SW_RESTORE);
+            }
+            return Native.SetForegroundWindow(window);
         }
 
         // Lists the visible windows with a title, front to back

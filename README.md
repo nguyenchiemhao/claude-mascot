@@ -222,7 +222,8 @@ The saved files are in `%LOCALAPPDATA%\ClaudeMascot`. Without a running mascot i
 ## Cloud sessions
 
 Claude Code sessions in the cloud can show up, too. Their mascots are a little
-smaller and stand on a cloud, and a click opens the session on claude.ai in your browser.
+smaller and stand on a cloud, and a click shows the Chrome, Edge or Brave tab that has
+the session, or opens it on claude.ai in a new tab.
 
 They run on the machines of Anthropic and do not read the settings of this PC. So a script
 in the cloud environment adds hooks there, which send news through
