@@ -692,7 +692,10 @@ namespace ClaudeMascot
         // Output: usages
         private List<Usage> CurrentUsages()
         {
-            return Settings.Usage.Value == "Off" ? new List<Usage>() : usageWatcher.Current(DateTime.UtcNow, sessions.LoginUsedAt, sessions.LoginStoppedAt);
+            List<Usage> usages = Settings.Usage.Value == "Off" ? new List<Usage>() : usageWatcher.Current(DateTime.UtcNow, sessions.LoginUsedAt, sessions.LoginStoppedAt);
+
+            sessions.NameAccounts(usages);
+            return usages;
         }
 
         // Draws the usage over the head of a mascot, unless it is on its way or waves its flag

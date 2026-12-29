@@ -11,7 +11,7 @@ namespace ClaudeMascot
     // user and the steps of the work are taken, to show them.
     internal class HookEvent
     {
-        private const int FieldCount = 18;
+        private const int FieldCount = 19;
         private const int LongestQuestion = 200;
 
         public string Name = "";
@@ -46,6 +46,9 @@ namespace ClaudeMascot
         // Organization that pays for the session, empty for the one that Claude Code is
         // signed in to
         public string Org = "";
+
+        // Name of the account of that organization, empty when unknown
+        public string Account = "";
 
         // Tokens in the memory of the session, 0 when unknown
         public int Context;
@@ -133,6 +136,7 @@ namespace ClaudeMascot
                 Context = context,
                 Limit = parts[16],
                 Org = parts[17],
+                Account = parts[18],
             };
         }
 
@@ -141,7 +145,7 @@ namespace ClaudeMascot
         // Output: text
         public string ToText()
         {
-            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession, Question, Path, Change, Job, Context.ToString(CultureInfo.InvariantCulture), Limit, Org);
+            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession, Question, Path, Change, Job, Context.ToString(CultureInfo.InvariantCulture), Limit, Org, Account);
         }
 
         // Reads one text field

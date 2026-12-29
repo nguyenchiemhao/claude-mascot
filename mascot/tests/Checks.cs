@@ -467,7 +467,7 @@ namespace ClaudeMascot
         private static void CheckUsage()
         {
             DateTime read = new DateTime(2026, 12, 29, 9, 0, 0, DateTimeKind.Utc);
-            Func<string, string> login = parts => "{\"oauthAccount\":{\"accountUuid\":\"a1\",\"organizationUuid\":\"o1\",\"organizationName\":\"Acme\"}" + parts + "}";
+            Func<string, string> login = parts => "{\"oauthAccount\":{\"accountUuid\":\"a1\",\"organizationUuid\":\"o1\",\"displayName\":\"Acme\",\"emailAddress\":\"me@example.com\"}" + parts + "}";
             Func<string, string, string> saved = (account, five) => ",\"cachedUsageUtilization\":{\"fetchedAtMs\":1798534800000,\"accountUuid\":\"" + account + "\",\"utilization\":{\"five_hour\":" + five + ",\"seven_day\":{\"utilization\":22,\"resets_at\":\"2027-01-01T11:00:00+00:00\"}}}";
             Usage work = Usage.FromLogin(login(saved("a1", "{\"utilization\":27.4,\"resets_at\":\"2026-12-29T11:20:00+00:00\"}")));
             Usage full = Usage.FromLogin(login(saved("a1", "{\"utilization\":100,\"resets_at\":\"2026-12-29T11:20:00+00:00\"}")));
@@ -478,6 +478,7 @@ namespace ClaudeMascot
             HookEvent hook = Create("Stop", "", "", "", "s", 1);
             Sessions sessions = new Sessions();
             Settings settings = new Settings();
+            List<Usage> shownUsages;
 
             if (work == null || full == null || fresh == null || app.Count == 0)
             {
@@ -498,8 +499,8 @@ namespace ClaudeMascot
             Equal("news of another account", null, Usage.FromLogin(login(saved("a9", "{\"utilization\":27}"))));
             Equal("no news", null, Usage.FromLogin(login("")));
             Equal("damaged", null, Usage.FromLogin("{\"oauthAccount\":"));
-            Equal("an address is not a name", "Claude Code", Usage.FromLogin(login(saved("a1", "null")).Replace("Acme", "me@example.com's Organization")).Name);
-            Equal("the first word is enough", "Example", Usage.FromLogin(login(saved("a1", "null")).Replace("Acme", "Example Company for Everything")).Name);
+            Equal("the address has a name, too", "me", Usage.FromLogin(login(saved("a1", "null")).Replace("Acme", "")).Name);
+            Equal("no address", "", Usage.NameOf(""));
             Equal("always", true, settings.IsUsageShown(73));
             settings.Usage.Value = "Below 50%";
             Equal("not low", false, settings.IsUsageShown(50));
@@ -517,15 +518,20 @@ namespace ClaudeMascot
             Equal("the latest of each, in order", "Acme, Claude app, Claude app", string.Join(", ", Usage.Merge(app, read).Select(usage => usage.Name)));
 
             app = Usage.Merge(app, read);
+            shownUsages = app;
             shown = new List<Status> { new Status { Folder = "a", IsLetter = true }, new Status { Folder = "b", App = Sessions.CloudApp }, new Status { Folder = "c" }, new Status { Folder = "d" }, new Status { Folder = "e", Org = "o2" } };
             Equal("the rest stays in the sky", "o3", string.Join(" ", Usage.Settle(shown, app, "o1").Select(usage => usage.Org)));
             Equal("one mascot for each account", "- - o1 - o2", string.Join(" ", shown.Select(status => status.Usage == null ? "-" : status.Usage.Org)));
             Equal("alone in the sky", 3, Usage.Settle(new List<Status> { new Status() }, app, "o1").Count);
 
             hook.Org = "o2";
+            hook.Account = "sam";
             Equal("the hook tells it", "o2", HookEvent.FromText(hook.ToText()).Org);
             sessions.Apply(hook, Start);
             Equal("the session knows it", "o2", Current(sessions, Start).Org);
+            sessions.Restore(sessions.ToText(), (program, time) => true);
+            sessions.NameAccounts(shownUsages);
+            Equal("the name of an account stays", "Acme, sam, Claude app", string.Join(", ", shownUsages.Select(usage => usage.Name)));
             Equal("another account", DateTime.MinValue, sessions.LoginUsedAt);
             sessions.Apply(Create("StopFailure", "", "", "", "t", 2), Start);
             Equal("the account of Claude Code", Start, sessions.LoginUsedAt);
@@ -785,7 +791,7 @@ namespace ClaudeMascot
             Equal("waves first", 0f, Current(sessions, Start.AddSeconds(27)).Leaving);
             Equal("jumps away at the end", true, Current(sessions, Start.AddSeconds(28.8)).Leaving > 0.5);
             Equal("is gone", "", Current(sessions, Start.AddSeconds(30)).Folder);
-            restarted.Restore(sessions.ToText(), (app, time) => true);
+            restarted.Restore(sessions.ToText(), (program, time) => true);
             Equal("does not come back after a restart", "", Current(restarted, Start.AddSeconds(60)).Folder);
 
             sessions = new Sessions();
@@ -1025,7 +1031,7 @@ namespace ClaudeMascot
             Equal("the session knows it", 185000, Current(sessions, Start).Context);
             sessions.Apply(Create("PreToolUse", "Bash", "", "", "s", 2), Start);
             Equal("and keeps it", 185000, Current(sessions, Start).Context);
-            restarted.Restore(sessions.ToText(), (app, time) => true);
+            restarted.Restore(sessions.ToText(), (program, time) => true);
             Equal("also after a restart", 185000, Current(restarted, Start).Context);
             Equal("half full", 0.5f, new Settings().FillOf(185000));
             Equal("never more than full", 1f, new Settings().FillOf(900000));

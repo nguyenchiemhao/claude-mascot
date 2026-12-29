@@ -44,7 +44,7 @@ doing on this PC.
   shorter one of the 5-hour and the weekly limit. It turns grey below 50, rains below 20,
   and shows a clock while you wait for a limit to end. Each account has its own edge color
   and one cloud: over the first mascot that uses it, or in the sky when none does. Rest the
-  mouse on the cloud to read both limits, like "Acme: 73%, week 78%"; the tray menu also tells
+  mouse on the cloud to read both limits, like "sam: 73%, week 78%"; the tray menu also tells
   when the 5 hours end and what time the numbers are from. The cloud floats a little. See [where the numbers come from](#usage).
 - While tests run, the mascot shakes a test tube, and after a push to Git it waves a green
   flag for 6 seconds. A push that was rejected or had nothing to send gets no flag.
@@ -231,7 +231,7 @@ Claude, it passes on the time of the reset, which is saved. Of a
 command it only passes on whether it runs tests or has pushed to Git. It reads the size of
 the conversation from the end of the session log. Prompts, commands and results are not
 passed on. Only these are saved: the open sessions
-(id, link, path of the folder, tool names, times, size of the conversation), the hats of your projects, the totals of the day,
+(id, link, path of the folder, tool names, times, size of the conversation, id of the paying organization), the hats of your projects, the names of your accounts, the totals of the day,
 your settings and the place on the taskbar. Nothing leaves the PC, with
 three exceptions. For the usage cloud, Claude Code itself asks Anthropic for your numbers
 (see [Usage](#usage)). With Cloud sessions on, the mascot listens to your channel at ntfy.sh,
@@ -256,7 +256,10 @@ The mascot does not touch your sign-in. It reads two files that are already on t
   15 minutes while it runs, without the time of the reset.
 
 Both files are not documented, so an update of Claude can make a cloud disappear. Numbers
-older than 24 hours are not shown. The mascot saves none of them.
+older than 24 hours are not shown. The mascot saves none of them. The name on a cloud is the
+name of the account in Claude Code, or what comes before the @ of its mail address. For the
+desktop app the mascot learns that name from its first session, saves it, and says
+"Claude app" until then.
 
 ### Uninstall
 

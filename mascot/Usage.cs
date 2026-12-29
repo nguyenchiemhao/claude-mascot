@@ -79,6 +79,14 @@ namespace ClaudeMascot
             return time.ToLocalTime().ToString(isFar ? "MMM d, HH:mm" : "HH:mm", CultureInfo.InvariantCulture);
         }
 
+        // Makes a name of a mail address, which is never shown itself
+        // Input: address
+        // Output: its part before the @
+        public static string NameOf(string address)
+        {
+            return address.Split('@')[0];
+        }
+
         // Reads what Claude Code keeps about the account it is signed in to
         // Input: text of .claude.json
         // Output: usage, null when it is not known
@@ -90,7 +98,7 @@ namespace ClaudeMascot
             Dictionary<string, object> account = PartOf(all, "oauthAccount");
             Dictionary<string, object> saved = PartOf(all, "cachedUsageUtilization");
             Dictionary<string, object> limits = PartOf(saved, "utilization");
-            string name = HookEvent.Read(account, "organizationName");
+            string name = HookEvent.Read(account, "displayName");
 
             if (limits.Count == 0 || HookEvent.Read(account, "accountUuid") != HookEvent.Read(saved, "accountUuid"))
             {
@@ -99,9 +107,7 @@ namespace ClaudeMascot
             return new Usage
             {
                 Org = HookEvent.Read(account, "organizationUuid"),
-                // The organization of a single person has the mail address in its name. The
-                // first word of other names is enough to know them.
-                Name = name == "" || name.Contains("@") ? "Claude Code" : name.Trim().Split(' ')[0],
+                Name = name != "" ? name : NameOf(HookEvent.Read(account, "emailAddress")),
                 FiveHours = Number(PartOf(limits, "five_hour"), "utilization"),
                 Week = Number(PartOf(limits, "seven_day"), "utilization"),
                 FiveHoursEnd = EndOf(PartOf(limits, "five_hour")),

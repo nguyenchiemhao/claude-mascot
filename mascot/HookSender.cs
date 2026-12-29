@@ -37,6 +37,7 @@ namespace ClaudeMascot
                     hook.Host = ReadVariable("CLAUDE_CODE_ENTRYPOINT");
                     hook.HostSession = ReadVariable("CLAUDE_CODE_HOST_SESSION_ID");
                     hook.Org = ReadOrg(hook.Host);
+                    hook.Account = Usage.NameOf(ReadVariable("CLAUDE_CODE_USER_EMAIL"));
                     // The log of an agent is another file, and its memory is not shown.
                     if (hook.Agent == "" && (hook.Name == "PostToolUse" || hook.Name == "Stop" || hook.Name == "UserPromptSubmit"))
                     {

@@ -293,6 +293,7 @@ namespace ClaudeMascot
             public DateTime LastCount;
             public int LastNumber;
             public Dictionary<string, int> Hats;
+            public Dictionary<string, string> Accounts;
             public Dictionary<string, Session> All;
         }
 
@@ -326,6 +327,8 @@ namespace ClaudeMascot
 
         // Look of each project folder
         private Dictionary<string, int> hats = new Dictionary<string, int>();
+        // Name of the account of each organization
+        private Dictionary<string, string> accounts = new Dictionary<string, string>();
         private int lastNumber;
         private DateTime lastCount;
 
@@ -343,12 +346,23 @@ namespace ClaudeMascot
         // Totals of the current day
         public Day Today = new Day();
 
+        // Gives usages the names of their accounts, as far as sessions have told them
+        // Input: usages
+        // Output: none
+        public void NameAccounts(List<Usage> usages)
+        {
+            foreach (Usage usage in usages.Where(item => accounts.ContainsKey(item.Org)))
+            {
+                usage.Name = accounts[usage.Org];
+            }
+        }
+
         // Writes all sessions for the next start
         // Input: none
         // Output: text
         public string ToText()
         {
-            return new JavaScriptSerializer().Serialize(new State { LastCount = lastCount, LastNumber = lastNumber, Hats = hats, All = all });
+            return new JavaScriptSerializer().Serialize(new State { LastCount = lastCount, LastNumber = lastNumber, Hats = hats, Accounts = accounts, All = all });
         }
 
         // Reads what ToText wrote and forgets sessions whose window has closed
@@ -377,6 +391,7 @@ namespace ClaudeMascot
             lastCount = state.LastCount;
             lastNumber = state.LastNumber;
             hats = state.Hats;
+            accounts = state.Accounts ?? accounts;
             all = state.All.Where(item => isOpen(item.Value.App, item.Value.LastNews)).ToDictionary(item => item.Key, item => item.Value);
         }
 
@@ -446,6 +461,10 @@ namespace ClaudeMascot
             session.IsHidden &= hook.Name != "UserPromptSubmit";
             session.App = hook.App;
             session.Org = hook.Org;
+            if (hook.Org != "" && hook.Account != "")
+            {
+                accounts[hook.Org] = hook.Account;
+            }
             if (hook.Org == "" && hook.App != CloudApp)
             {
                 LoginUsedAt = now;
