@@ -47,6 +47,7 @@ namespace ClaudeMascot
             CheckCloud();
             CheckHiding();
             CheckTwins();
+            CheckLetters();
             CheckHandback();
             CheckSky();
             CheckCloudOverSun();
@@ -363,6 +364,48 @@ namespace ClaudeMascot
             Equal("it works on after the agent", Mood.Working, Current(sessions, Start.AddSeconds(8)).Mood);
         }
 
+        // Leaves a letter for finished work until the user has seen it
+        // Input: none
+        // Output: none
+        private static void CheckLetters()
+        {
+            Sessions sessions = new Sessions();
+            Sessions restarted = new Sessions();
+            DateTime later = Start.AddMinutes(5);
+            long order = 0;
+            Action<string, string, DateTime> send = (name, id, time) => sessions.Apply(Create(name, "", "", "", id, ++order), time);
+            // A letter in brackets, the idle mascot as a dash
+            Func<Sessions, DateTime, bool, string> show = (all, now, isReversed) => string.Join(" ", all.Visible(now, 5, isReversed).Select(status => status.IsLetter ? "[" + status.Session + "]" : status.Session == "" ? "-" : status.Session));
+            Func<int, DateTime, bool> isOpen = (app, since) => true;
+
+            send("UserPromptSubmit", "a", Start);
+            send("UserPromptSubmit", "b", Start.AddSeconds(1));
+            send("Stop", "a", Start.AddSeconds(2));
+            Equal("no letter while it rests", "a b", show(sessions, Start.AddSeconds(12), false));
+            Equal("the letter stands behind the others", "b [a]", show(sessions, later, false));
+            Equal("also on the left side", "[a] b", show(sessions, later, true));
+            send("StopFailure", "b", Start.AddSeconds(3));
+            Equal("letters beside the idle mascot", "- [a] [b]", show(sessions, later, false));
+            Equal("nobody greets a letter", false, sessions.Visible(later, 5).Any(status => status.IsLetter && status.IsGreeting));
+            restarted.Restore(sessions.ToText(), isOpen);
+            Equal("letters after a restart", "- [a] [b]", show(restarted, later, false));
+            sessions.See(status => false, isOpen);
+            Equal("nothing in front", "- [a] [b]", show(sessions, later, false));
+            sessions.See(status => true, isOpen);
+            Equal("in a shared window the last prompt counts", "- [a]", show(sessions, later, false));
+            sessions.See("a");
+            sessions.See("unknown");
+            Equal("opened by the user", "-", show(sessions, later, false));
+            restarted.See(status => false, (app, since) => false);
+            Equal("no letters of closed apps", "-", show(restarted, later, false));
+            send("UserPromptSubmit", "a", later);
+            send("Stop", "a", later.AddSeconds(1));
+            send("UserPromptSubmit", "a", later.AddSeconds(2));
+            Equal("an answer from the user is enough", "a", show(sessions, later.AddSeconds(9), false));
+            send("Interrupt", "a", later.AddSeconds(10));
+            Equal("no letter after a stop by the user", "-", show(sessions, later.AddMinutes(5), false));
+        }
+
         // Tells two projects apart whose folders have the same name
         // Input: none
         // Output: none
@@ -662,7 +705,7 @@ namespace ClaudeMascot
             Equal("it waves to its friend", "Bye Bye", LeisureOf(sessions.Visible(Start.AddSeconds(80), 5)));
             shown = sessions.Visible(Start.AddSeconds(81.8), 5);
             Equal("only the friend leaves", true, shown[0].Size < 0.5 && shown[1].Size == 1);
-            Equal("the question stays", "Push it?", sessions.Visible(Start.AddSeconds(84), 5).Single().Question);
+            Equal("the question stays", "Push it?", sessions.Visible(Start.AddSeconds(84), 5).Single(status => !status.IsLetter).Question);
 
             sessions.Apply(Create("Stop", "", "", "", "a", 6), Start.AddMinutes(2));
             Equal("talks to the one that waits", "Chat Chat", LeisureOf(sessions.Visible(Start.AddSeconds(127), 5)));
@@ -857,7 +900,7 @@ namespace ClaudeMascot
         // Output: text
         private static string LeisureOf(List<Status> shown)
         {
-            return string.Join(" ", shown.Select(status => status.Leisure));
+            return string.Join(" ", shown.Where(status => !status.IsLetter).Select(status => status.Leisure));
         }
 
         // Lets the text jump with the mascot, but never out of the picture
@@ -1150,7 +1193,7 @@ namespace ClaudeMascot
             Equal("one mascot each", 3, sessions.Visible(Start, 5).Count);
             Equal("places do not jump", Mood.Working, sessions.Visible(Start, 5)[0].Mood);
             Equal("finished one stays for a rest", 3, sessions.Visible(Start.AddSeconds(10), 5).Count);
-            Equal("finished one leaves", 2, sessions.Visible(Start.AddSeconds(30), 5).Count);
+            Equal("finished one leaves", 2, sessions.Visible(Start.AddSeconds(30), 5).Count(status => !status.IsLetter));
             Equal("crowd keeps the important ones", Mood.Done, sessions.Visible(Start, 2)[0].Mood);
             Equal("one rests when all are gone", 1, sessions.Visible(Start.AddHours(13), 5).Count);
         }

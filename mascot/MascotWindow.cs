@@ -43,6 +43,7 @@ namespace ClaudeMascot
         private readonly Timer timer = new Timer { Interval = AwakeFrameMs };
         private readonly PauseWatcher pauses = new PauseWatcher();
         private readonly BreakTime breaks = new BreakTime();
+        private static readonly TimeSpan AwayTime = TimeSpan.FromMinutes(1);
         // Goes on behind a full-screen app, unlike the animation
         private readonly Timer breakTimer = new Timer { Interval = 1000 };
         private readonly SkyWindow sky;
@@ -114,7 +115,14 @@ namespace ClaudeMascot
             tray.Visible = true;
             pauses.Changed += SetHidden;
             timer.Tick += delegate { ShowFrame(); };
-            breakTimer.Tick += delegate { breaks.Update(DateTime.UtcNow, Native.IdleTime()); };
+            breakTimer.Tick += delegate
+            {
+                TimeSpan idle = Native.IdleTime();
+
+                breaks.Update(DateTime.UtcNow, idle);
+                // Nobody reads a window while the user is away.
+                sessions.See(status => idle < AwayTime && AppWindow.IsInFront(status), AppWindow.IsRunning);
+            };
             breakTimer.Start();
         }
 
@@ -256,7 +264,7 @@ namespace ClaudeMascot
         {
             Status status = sessions.NextWaiting(DateTime.UtcNow, AppWindow.IsRunning);
 
-            if (status == null || !AppWindow.Open(status))
+            if (status == null || !Open(status))
             {
                 notice = status == null ? "Nobody waits for you" : "No window for " + status.Name;
                 noticeUntil = clock.Elapsed.TotalSeconds + NoticeSeconds;
@@ -353,7 +361,7 @@ namespace ClaudeMascot
             else
             {
                 status = FindUnderMouse(out agent, out middle);
-                if (status != null && (AppWindow.Open(status) || AppWindow.OpenClaude()))
+                if (status != null && (Open(status) || AppWindow.OpenClaude()))
                 {
                     return;
                 }
@@ -391,6 +399,16 @@ namespace ClaudeMascot
             // Without the focus the menu would not notice a click on another app.
             Native.SetForegroundWindow(Handle);
             mascotMenu.Show(Cursor.Position);
+        }
+
+        // Opens a session, whose work the user then has seen
+        // Input: status
+        // Output: false when there is nothing to show
+        public bool Open(Status status)
+        {
+            sessions.See(status.Session);
+            SaveSessions();
+            return AppWindow.Open(status);
         }
 
         // Hides a session until the user writes to it again
@@ -598,7 +616,7 @@ namespace ClaudeMascot
             float screenScale = GetScale();
             float scale = screenScale * MascotArt.Zoom * Settings.Scale;
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            int rowWidth = shown.Sum(status => MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count));
+            int rowWidth = shown.Sum(status => MascotArt.WidthOf(status));
             int skyWidth = Math.Max(LeastWidth, rowWidth);
             int width = shown.Any(status => status.Question != "") ? Math.Max(QuestionWidth, skyWidth) : skyWidth;
             Size size = new Size((int)Math.Ceiling(width * scale), (int)Math.Ceiling(MascotArt.Height * scale));
@@ -610,7 +628,7 @@ namespace ClaudeMascot
             Gear gear = sky.Gear;
             bool isBreakDue = breaks.IsDue && !IsFocusOn && Settings.Break.Value != Settings.NoBreak;
             // A mascot that waits for the user goes on waving.
-            Status reminder = isBreakDue ? shown.FirstOrDefault(status => status.Mood != Mood.Waiting) : null;
+            Status reminder = isBreakDue ? shown.FirstOrDefault(status => status.Mood != Mood.Waiting && !status.IsLetter) : null;
 
             frame = shown;
             framePosition = position;
@@ -628,9 +646,9 @@ namespace ClaudeMascot
                 {
                     foreach (Status status in shown)
                     {
-                        x -= MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count);
+                        x -= MascotArt.WidthOf(status);
                         isAsleep = DrawSession(graphics, status, new PointF(position.X + x * scale, position.Y), x, scale, seconds, gear, status == reminder);
-                        AddBubble(x + MascotArt.Width / 2f, status.Lift, IsFocusOn ? "" : status.News);
+                        AddBubble(x + MascotArt.Width / 2f, status.Lift, status.IsLetter || IsFocusOn ? "" : status.News);
                         AddBubble(x + MascotArt.Width / 2f, 0, status == reminder ? MascotArt.Describe(breaks.Worked) + " of work. Take a break!" : "");
                     }
                     graphics.ResetTransform();
@@ -661,6 +679,14 @@ namespace ClaudeMascot
             double time = status.Clap != 0 ? seconds : seconds + x * 0.01;
             float size = status.Leisure == Leisure.Bye ? status.Size : 1;
 
+            if (status.IsLetter)
+            {
+                graphics.ResetTransform();
+                graphics.ScaleTransform(scale, scale);
+                graphics.TranslateTransform(x, 0);
+                MascotArt.DrawLetter(graphics, MascotArt.HatFor(status.Look, DateTime.Now));
+                return false;
+            }
             status.IsUrgent &= !IsFocusOn;
             pose = habits.Next(status, seconds, DateTime.Now.Hour);
             pose = isReminder ? Pose.Stretch : pose;
@@ -771,12 +797,12 @@ namespace ClaudeMascot
             foreach (Status status in frame)
             {
                 right = left;
-                left -= MascotArt.Width + MascotArt.AgentsWidth(status.Agents.Count);
+                left -= MascotArt.WidthOf(status);
                 if (x < left || x >= right)
                 {
                     continue;
                 }
-                middle = left + MascotArt.Width / 2f;
+                middle = left + (status.IsLetter ? MascotArt.LetterWidth : MascotArt.Width) / 2f;
                 agents = MascotArt.ChooseAgents(status.Agents);
                 place = (int)Math.Floor((x - left - MascotArt.Width + AgentsOverlap) / MascotArt.AgentWidth);
                 if (place >= 0 && place < agents.Count)
@@ -803,6 +829,10 @@ namespace ClaudeMascot
             if (text == "")
             {
                 return "";
+            }
+            if (status.IsLetter)
+            {
+                return text + ", not seen yet";
             }
             if (status.Question != "")
             {

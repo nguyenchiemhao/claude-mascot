@@ -178,6 +178,19 @@ namespace ClaudeMascot
             }
         }
 
+        // Tells whether the user has the window of a session in front. Windows with the
+        // same folder name cannot be told apart here.
+        // Input: status of the session
+        // Output: boolean
+        public static bool IsInFront(Status status)
+        {
+            IntPtr window = Native.GetForegroundWindow();
+            int process;
+
+            Native.GetWindowThreadProcessId(window, out process);
+            return process != 0 && process == status.App && (IsNamed(window, status.Folder) || ListWindows().Count(other => other.Value == process) == 1);
+        }
+
         // Opens Claude in the app used last, or starts an app that has it
         // Input: none
         // Output: false when there is no such app

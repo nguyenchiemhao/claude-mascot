@@ -34,7 +34,7 @@ namespace ClaudeMascot
                 {
                     menu.Items.RemoveAt(0);
                 }
-                InsertSessions(menu, window.ListSessions());
+                InsertSessions(menu, window.ListSessions(), window);
                 FillFocus(focus, window);
                 autoStart.Checked = AutoStart.IsEnabled();
             };
@@ -58,9 +58,9 @@ namespace ClaudeMascot
         }
 
         // Puts the open sessions at the top; a click shows the window of a session
-        // Input: menu, sessions
+        // Input: menu, sessions, window
         // Output: none
-        private static void InsertSessions(ContextMenuStrip menu, List<Status> sessions)
+        private static void InsertSessions(ContextMenuStrip menu, List<Status> sessions, MascotWindow window)
         {
             ToolStripMenuItem item;
 
@@ -75,7 +75,7 @@ namespace ClaudeMascot
 
                 // A single & would underline the next letter.
                 item = new ToolStripMenuItem(Describe(status).Replace("&", "&&"));
-                item.Click += delegate { AppWindow.Open(status); };
+                item.Click += delegate { window.Open(status); };
                 menu.Items.Insert(i, item);
             }
         }

@@ -23,7 +23,7 @@ namespace ClaudeMascot
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Open session", null, delegate
             {
-                if (!AppWindow.Open(status))
+                if (!window.Open(status))
                 {
                     AppWindow.OpenClaude();
                 }

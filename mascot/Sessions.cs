@@ -72,6 +72,9 @@ namespace ClaudeMascot
             get { return App == Sessions.CloudApp; }
         }
 
+        // True when only a letter is left, because the user has not seen the work yet
+        public bool IsLetter = false;
+
         // Id of the session, empty for the idle mascot
         public string Session = "";
 
@@ -81,10 +84,16 @@ namespace ClaudeMascot
         // Folder around the project, only when another project has the same folder name
         public string Parent = "";
 
+        // Folder, with the one around it when needed
+        public string Label
+        {
+            get { return Parent == "" ? Folder : Parent + "/" + Folder; }
+        }
+
         // Folder as the user reads it
         public string Name
         {
-            get { return (Parent == "" ? "" : Parent + "/") + (IsCloud ? Folder + " (cloud)" : Folder); }
+            get { return IsCloud ? Label + " (cloud)" : Label; }
         }
 
         // Link that opens the session in its app, empty when there is none
@@ -140,9 +149,9 @@ namespace ClaudeMascot
                 }
                 if (Mood == Mood.Done)
                 {
-                    return RunningAgents == 0 ? Folder + ", done in " + MascotArt.Describe(Time) : "";
+                    return RunningAgents == 0 ? Label + ", done in " + MascotArt.Describe(Time) : "";
                 }
-                return Question != "" ? Folder + ": " + Question : "";
+                return Question != "" ? Label + ": " + Question : "";
             }
         }
 
@@ -182,6 +191,10 @@ namespace ClaudeMascot
 
             // True from the wish of the user until the next message to the session
             public bool IsHidden;
+
+            // True from the end of its work until the user has a look
+            public bool IsUnseen;
+            public DateTime PromptedAt;
             public string WaitingTool = "";
             public string WaitingAgent = "";
 
@@ -388,9 +401,45 @@ namespace ClaudeMascot
             session.Order = hook.Order;
             session.HasEnded = hook.Name == "SessionEnd";
             session.Mood = mood.Value;
+            session.IsUnseen = mood == Mood.Done || mood == Mood.Failed;
+            session.PromptedAt = hook.Name == "UserPromptSubmit" ? now : session.PromptedAt;
             session.Since = now;
             session.LeaveAt = session.ChatUntil = null;
             return session.IsHidden ? null : startsWaiting ? Mood.Waiting : isAllDone ? Mood.Done : (Mood?)null;
+        }
+
+        // Notes that the user has seen the work of a session
+        // Input: id
+        // Output: none
+        public void See(string id)
+        {
+            Session session;
+
+            if (all.TryGetValue(id, out session))
+            {
+                session.IsUnseen = false;
+            }
+        }
+
+        // Notes what the user sees in the window in front
+        // Input: function that tells whether the window of a session is in front,
+        // function that tells whether a program runs since a time
+        // Output: none
+        public void See(Func<Status, bool> isInFront, Func<int, DateTime, bool> isOpen)
+        {
+            DateTime now = DateTime.UtcNow;
+            Session seen;
+
+            if (!all.Values.Any(session => session.IsUnseen))
+            {
+                return;
+            }
+            // Sessions can share a window: the user most likely looks at the one written to last.
+            seen = all.Values.Where(session => !session.HasEnded && isInFront(StatusOf(session, now))).OrderByDescending(session => session.PromptedAt).FirstOrDefault();
+            foreach (Session session in all.Values.Where(session => session.IsUnseen))
+            {
+                session.IsUnseen = session != seen && isOpen(session.App, session.LastNews);
+            }
         }
 
         // Hides a session until the user writes to it again
@@ -430,17 +479,21 @@ namespace ClaudeMascot
             FollowLeisure(now);
             shown = all.Values
                 .Where(session => !session.IsHidden)
-                .Select(session => new { session.Number, session.Since, Status = StatusOf(session, now) })
-                .Where(item => IsBusy(item.Status))
-                .OrderByDescending(item => item.Status.Mood)
+                .Select(session => new { session.Number, session.Since, session.IsUnseen, Status = StatusOf(session, now) })
+                .Where(item => IsBusy(item.Status) || item.IsUnseen)
+                .OrderByDescending(item => IsBusy(item.Status))
+                .ThenByDescending(item => item.Status.Mood)
                 .ThenByDescending(item => item.Since)
                 .Take(most)
                 .OrderBy(item => item.Number)
                 .Select(item => item.Status)
                 .ToList();
-            if (shown.Count == 0)
+            shown.ForEach(status => status.IsLetter = !IsBusy(status));
+            // Letters come and go behind the others, so that nobody changes places.
+            shown = shown.OrderBy(status => status.IsLetter).ToList();
+            if (shown.All(status => status.IsLetter))
             {
-                shown.Add(new Status());
+                shown.Insert(0, new Status());
             }
             if (isReversed)
             {
@@ -692,7 +745,7 @@ namespace ClaudeMascot
         private static void GreetNewcomer(List<Status> shown)
         {
             int newcomer = shown.FindIndex(status => status.IsNewcomer && CanBump(status));
-            List<int> friends = Enumerable.Range(0, shown.Count).Where(i => i != newcomer && (CanBump(shown[i]) || (shown[i].Mood == Mood.Idle && shown[i].RunningAgents == 0 && shown[i].Leisure != Leisure.Bye))).ToList();
+            List<int> friends = Enumerable.Range(0, shown.Count).Where(i => i != newcomer && (CanBump(shown[i]) || (shown[i].Mood == Mood.Idle && !shown[i].IsLetter && shown[i].RunningAgents == 0 && shown[i].Leisure != Leisure.Bye))).ToList();
 
             if (newcomer < 0 || friends.Count == 0)
             {

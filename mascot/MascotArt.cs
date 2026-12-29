@@ -27,6 +27,8 @@ namespace ClaudeMascot
         private const int Hats = 5;
         private const float AgentScale = 0.62f;
         public const float AgentWidth = 68;
+        public const int LetterWidth = 76;
+        private const float LetterHat = 0.55f;
         // Size of a mascot on a cloud, and how high it stands there
         private const float CloudScale = 0.8f;
         private const float CloudHeight = 20;
@@ -292,6 +294,36 @@ namespace ClaudeMascot
                 return string.Format("{0}h {1:00}m", (int)time.TotalHours, time.Minutes);
             }
             return time.Minutes > 0 ? string.Format("{0}m {1:00}s", time.Minutes, time.Seconds) : time.Seconds + "s";
+        }
+
+        // Tells how much room a session takes with its agents
+        // Input: status
+        // Output: width
+        public static int WidthOf(Status status)
+        {
+            return status.IsLetter ? LetterWidth : Width + AgentsWidth(status.Agents.Count);
+        }
+
+        // Draws the letter of a session whose work the user has not seen yet, with the
+        // hat of its project
+        // Input: graphics with the area of a letter, hat from HatFor
+        // Output: none
+        public static void DrawLetter(Graphics graphics, int look)
+        {
+            GraphicsState state = Begin(graphics, LetterWidth / 2f);
+
+            using (Brush paper = new SolidBrush(Color.FromArgb(255, 248, 230)))
+            using (Brush seal = new SolidBrush(Color.FromArgb(214, 40, 57)))
+            using (Pen line = new Pen(Ink, 3) { LineJoin = LineJoin.Round })
+            {
+                graphics.FillRectangle(paper, -28, -40, 56, 38);
+                graphics.DrawRectangle(line, -28, -40, 56, 38);
+                graphics.DrawLines(line, new[] { new PointF(-28, -40), new PointF(0, -18), new PointF(28, -40) });
+                graphics.FillEllipse(seal, -6, -24, 12, 12);
+            }
+            graphics.ScaleTransform(LetterHat, LetterHat);
+            DrawOutfit(graphics, AgentLooks + look, -40 / LetterHat);
+            graphics.Restore(state);
         }
 
         // Tells how much room the small agents take

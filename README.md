@@ -45,6 +45,11 @@ doing on this PC.
   leaves. If another one is resting, they chat for 12 seconds, one at a time with a
   speech balloon, and then wave and leave together. One with a blue "?" waves to its
   friends but stays until you answer, or says goodbye after half an hour.
+- When a finished session leaves and you have not looked at its work, a small letter
+  with the hat of the project stays. Click it to open the session. It also goes when you
+  write to the session, or when its window is in front while you use the PC. If several
+  sessions share that window, this counts for the one you wrote to last. While a letter
+  lies there, the cat stays away.
 - When Claude starts to wait, a bubble shows its question, or the tool that needs
   permission. After a turn it says "my-app, done in 12m 05s", and then what the
   next-step box of the desktop app asks. Each text leaves after 5 seconds; the red "!"
