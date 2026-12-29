@@ -74,6 +74,7 @@ namespace ClaudeMascot
             CheckHello();
             CheckPetting();
             CheckSun();
+            CheckArc();
             if (args.Length > 0)
             {
                 DrawSheet(args[0]);
@@ -1318,6 +1319,30 @@ namespace ClaudeMascot
             Equal("no party after a failure", false, Current(sessions, end.AddMinutes(31)).IsParty);
         }
 
+        // Lets the sun and the moon rise, climb and set on an arc, in the colors of the hour
+        // Input: none
+        // Output: none
+        private static void CheckArc()
+        {
+            Func<double, Sky> at = hour => Sky.At(new DateTime(2026, 7, 10).AddHours(hour), Sky.BySeason, null);
+            Func<double, string> place = hour => (int)Math.Round(at(hour).Place.X * 100) + " " + (int)Math.Round(at(hour).Place.Y * 100);
+
+            Equal("sunrise", "0 0", place(6));
+            Equal("morning", "15 71", place(9));
+            Equal("noon", "50 100", place(12));
+            Equal("afternoon", "85 71", place(15));
+            Equal("sunset", "100 0", place(17.9999));
+            Equal("moonrise", "0 0", place(18));
+            Equal("midnight", "50 100", place(24));
+            Equal("a color for each hour", 24, Enumerable.Range(0, 24).Select(hour => at(hour).Light).Distinct().Count());
+            Equal("red sunrise", true, at(6).Light.G < 130);
+            Equal("bright noon", true, at(12).Light.G > 220);
+            Equal("red sunset", true, at(17.99).Light.G < 100);
+            Equal("orange moonrise", true, at(18).Light.B < 130);
+            Equal("silver midnight", true, at(24).Light.B > 240);
+            Equal("no jump between two minutes", true, Enumerable.Range(0, 718).All(minute => Math.Abs(at(6 + minute / 60.0).Light.G - at(6 + (minute + 1) / 60.0).Light.G) < 3));
+        }
+
         // Follows the real sunrise and sunset
         // Input: none
         // Output: none
@@ -1404,15 +1429,15 @@ namespace ClaudeMascot
         private static int CountSun(Weather weather, int hour, double time)
         {
             int count = 0;
-            int sun = Color.FromArgb(255, 196, 40).ToArgb();
+            Sky sky = new Sky { Time = new DateTime(2026, 7, 1, hour, 0, 0), Weather = weather, Season = Season.Summer };
 
-            using (Bitmap picture = new Bitmap(400, 100))
+            using (Bitmap picture = new Bitmap(400, 130))
             using (Graphics graphics = Graphics.FromImage(picture))
             {
-                SkyArt.Draw(graphics, 400, 270, new Sky { Time = new DateTime(2026, 7, 1, hour, 0, 0), Weather = weather, Season = Season.Summer }, time);
-                for (int i = 0; i < 400 * 100; i++)
+                SkyArt.Draw(graphics, 400, 270, sky, time);
+                for (int i = 0; i < 400 * 130; i++)
                 {
-                    count += picture.GetPixel(i % 400, i / 400).ToArgb() == sun ? 1 : 0;
+                    count += picture.GetPixel(i % 400, i / 400).ToArgb() == sky.Light.ToArgb() ? 1 : 0;
                 }
             }
             return count;

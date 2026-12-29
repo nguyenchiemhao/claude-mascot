@@ -107,7 +107,9 @@ doing on this PC.
 - Sessions and their times survive a restart of the mascot.
 - A sky stands above the mascots, and the mouse goes through it: sun by day, moon
   and stars by night. The sun rises at 6:00 and sets at 18:00, or at the real times
-  with real weather, and turns red when it is low. Each season adds something slow: blossoms in
+  with real weather. Sun and moon climb and sink on an arc and change color by the hour:
+  the sun from red over gold to pale yellow at noon and back, the moon from orange over
+  silver at midnight to pale blue. Each season adds something slow: blossoms in
   spring, birds on summer days and fireflies on summer nights, leaves in autumn, a cold wind with a few ice crystals
   in winter (only the wind above 18 °C). Holidays bring their own things: New Year, Tet, Valentine, 30 April,
   2 September, Mid-Autumn, Halloween and Christmas.

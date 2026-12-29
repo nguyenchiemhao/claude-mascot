@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Globalization;
 using System.Web.Script.Serialization;
 
@@ -195,6 +196,9 @@ namespace ClaudeMascot
         public const string Auto = "Auto";
         public const string Off = "Off";
         private const double DuskMinutes = 45;
+        // Every two hours of a usual day, from the rise to the set
+        private static readonly Color[] SunColors = { Color.FromArgb(255, 104, 84), Color.FromArgb(255, 168, 64), Color.FromArgb(255, 206, 60), Color.FromArgb(255, 236, 120), Color.FromArgb(255, 214, 64), Color.FromArgb(255, 170, 44), Color.FromArgb(236, 72, 40) };
+        private static readonly Color[] MoonColors = { Color.FromArgb(255, 176, 96), Color.FromArgb(255, 214, 140), Color.FromArgb(255, 240, 196), Color.FromArgb(240, 246, 255), Color.FromArgb(226, 236, 255), Color.FromArgb(206, 220, 248), Color.FromArgb(186, 204, 238) };
         private const int Cold = 18;
 
         public DateTime Time;
@@ -285,6 +289,34 @@ namespace ClaudeMascot
 
                 return (float)(IsDay ? SinceSunrise.TotalHours / DayLength.TotalHours : sinceSunset.TotalHours / (OneDay - DayLength).TotalHours);
             }
+        }
+
+        // Place of the sun or the moon on its arc: from left to right, and from the horizon
+        // up, both 0 to 1
+        public PointF Place
+        {
+            get { return new PointF((float)(1 - Math.Cos(Progress * Math.PI)) / 2, (float)Math.Sin(Progress * Math.PI)); }
+        }
+
+        // Color of the sun or the moon
+        public Color Light
+        {
+            get
+            {
+                Color[] colors = IsDay ? SunColors : MoonColors;
+                float place = Progress * (colors.Length - 1);
+                int from = Math.Min((int)place, colors.Length - 2);
+
+                return Mix(colors[from], colors[from + 1], place - from);
+            }
+        }
+
+        // Mixes two colors
+        // Input: colors, part of the second one, 0 to 1
+        // Output: color
+        private static Color Mix(Color first, Color second, float part)
+        {
+            return Color.FromArgb((int)(first.R + (second.R - first.R) * part), (int)(first.G + (second.G - first.G) * part), (int)(first.B + (second.B - first.B) * part));
         }
 
         // Tells whether an option needs no weather service

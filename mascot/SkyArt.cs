@@ -11,6 +11,8 @@ namespace ClaudeMascot
         // Room above the mascots
         public const int Height = 66;
         private const float WireTop = 58;
+        // Where the sun rises and sets: any lower, it would cover the bubbles
+        private const float Horizon = 84;
         // A leaf or a blossom takes twice as long as a snowflake
         private const double SeasonSeconds = 16;
         private const double BirdFlightSeconds = 20;
@@ -45,14 +47,15 @@ namespace ClaudeMascot
             DrawHoliday(graphics, width, height, sky.Holiday, time);
         }
 
-        // Draws the sun by day and the moon by night on their way from left to right,
+        // Draws the sun by day and the moon by night on an arc from left to right,
         // with a cloud that covers three quarters of them when it rains
         // Input: graphics, width, sky, time
         // Output: none
         private static void DrawSunOrMoon(Graphics graphics, float width, Sky sky, double time)
         {
-            float x = 28 + sky.Progress * (width - 76);
-            float y = 44 - (float)Math.Sin(sky.Progress * Math.PI) * 18;
+            float x = 28 + sky.Place.X * (width - 76);
+            float y = Horizon - sky.Place.Y * (Horizon - 26);
+            Color light = sky.Light;
             GraphicsState state = graphics.Save();
 
             graphics.TranslateTransform(x, y);
@@ -61,9 +64,8 @@ namespace ClaudeMascot
                 DrawGlow(graphics, 70, Color.FromArgb((int)(170 * sky.Dusk), 255, 110, 60));
             }
             using (Pen line = new Pen(Ink, 2.5f))
-            using (Brush sun = new SolidBrush(Color.FromArgb(255, (int)(196 - 100 * sky.Dusk), 40)))
-            using (Brush moon = new SolidBrush(Color.FromArgb(255, 240, 180)))
-            using (Pen ray = new Pen(Color.FromArgb(255, 170, 30), 4) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (Brush skin = new SolidBrush(light))
+            using (Pen ray = new Pen(Color.FromArgb(light.R, light.G * 6 / 7, light.B * 3 / 4), 4) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             {
                 if (sky.IsDay)
                 {
@@ -73,12 +75,12 @@ namespace ClaudeMascot
                         graphics.DrawLine(ray, 19, 0, 24, 0);
                         graphics.RotateTransform(45);
                     }
-                    graphics.FillEllipse(sun, -14, -14, 28, 28);
+                    graphics.FillEllipse(skin, -14, -14, 28, 28);
                     graphics.DrawEllipse(line, -14, -14, 28, 28);
                 }
                 else if (sky.Holiday == Holiday.MidAutumn)
                 {
-                    graphics.FillEllipse(moon, -20, -20, 40, 40);
+                    graphics.FillEllipse(skin, -20, -20, 40, 40);
                     graphics.DrawEllipse(line, -20, -20, 40, 40);
                 }
                 else
@@ -88,7 +90,7 @@ namespace ClaudeMascot
                         crescent.AddArc(-15, -15, 30, 30, 56, 248);
                         crescent.AddArc(-5.5f, -12.5f, 25, 25, 276.5f, -193);
                         crescent.CloseFigure();
-                        graphics.FillPath(moon, crescent);
+                        graphics.FillPath(skin, crescent);
                         graphics.DrawPath(line, crescent);
                     }
                 }
