@@ -687,7 +687,7 @@ namespace ClaudeMascot
                 graphics.ResetTransform();
                 graphics.ScaleTransform(scale, scale);
                 graphics.TranslateTransform(x, 0);
-                MascotArt.DrawLetter(graphics, MascotArt.HatFor(status.Look, DateTime.Now));
+                MascotArt.DrawLetter(graphics, MascotArt.HatFor(status.Look, DateTime.Now), status.Limit != "");
                 return false;
             }
             status.IsUrgent &= !IsFocusOn;
@@ -853,6 +853,10 @@ namespace ClaudeMascot
             if (text == "")
             {
                 return "";
+            }
+            if (status.Limit != "")
+            {
+                return text + ", " + status.Limit;
             }
             if (status.IsLetter)
             {

@@ -65,6 +65,7 @@ namespace ClaudeMascot
             CheckChosenWays();
             CheckSteps();
             CheckPaperPile();
+            CheckLimits();
             CheckCommands();
             CheckFistBump();
             CheckSide();
@@ -411,6 +412,51 @@ namespace ClaudeMascot
             Equal("an answer from the user is enough", "a", show(sessions, later.AddSeconds(9), false));
             send("Interrupt", "a", later.AddSeconds(10));
             Equal("no letter after a stop by the user", "-", show(sessions, later.AddMinutes(5), false));
+        }
+
+        // Lets sessions and agents go that a usage limit has stopped
+        // Input: none
+        // Output: none
+        private static void CheckLimits()
+        {
+            Sessions sessions = new Sessions();
+            Sessions restarted = new Sessions();
+            Func<string, string, string, string> limit = (name, error, message) => HookEvent.FromText(HookEvent.FromJson("{\"hook_event_name\":\"" + name + "\",\"session_id\":\"s\",\"cwd\":\"D:\\\\app\",\"error\":\"" + error + "\",\"last_assistant_message\":\"" + message + "\"}", 1).ToText()).Limit;
+            HookEvent end = Create("StopFailure", "", "", "", "s", 5);
+            Status left;
+
+            Equal("time of the next start", "limit reached, back at 7:30pm", limit("StopFailure", "rate_limit", "You've hit your 5-hour limit \u00b7 resets 7:30pm (Asia/Ho_Chi_Minh)"));
+            Equal("a date", "limit reached, back at Dec 31, 5pm", limit("StopFailure", "rate_limit", "You've hit your weekly limit \u00b7 resets Dec 31, 5pm (Asia/Ho_Chi_Minh)"));
+            Equal("no time given", "limit reached", limit("StopFailure", "rate_limit", "API Error: Request rejected (429)"));
+            Equal("another failure", "", limit("StopFailure", "server_error", "API Error: resets 5pm"));
+            Equal("no failure", "", limit("Stop", "rate_limit", "resets 5pm"));
+
+            // Claude Code sends no SubagentStop for an agent that a limit has stopped.
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
+            sessions.Apply(Create("SubagentStart", "", "", "a", "s", 2), Start.AddSeconds(1));
+            sessions.Apply(Create("SubagentStart", "", "", "b", "s", 3), Start.AddSeconds(1));
+            sessions.Apply(Create("StopFailure", "", "", "a", "s", 4), Start.AddSeconds(5));
+            Equal("the agent has stopped", 1, Current(sessions, Start.AddSeconds(6)).RunningAgents);
+            Equal("the session goes on", Mood.Working, Current(sessions, Start.AddSeconds(6)).Mood);
+            Equal("the agent leaves", 1, Current(sessions, Start.AddSeconds(16)).Agents.Count);
+            sessions.Apply(Create("StopFailure", "", "", "b", "s", 4), Start.AddSeconds(17));
+            end.Limit = "limit reached, back at 7:30pm";
+            sessions.Apply(end, Start.AddSeconds(20));
+            Equal("it says why", "app: limit reached, back at 7:30pm", Current(sessions, Start.AddSeconds(21)).News);
+            Equal("only for a moment", "", Current(sessions, Start.AddSeconds(26)).News);
+            Equal("waves goodbye", Leisure.Bye, Current(sessions, Start.AddSeconds(30)).Leisure);
+            left = sessions.Visible(Start.AddSeconds(33), 5).Single(status => status.Folder != "");
+            Equal("leaves a letter", true, left.IsLetter);
+            Equal("the letter tells the time", "limit reached, back at 7:30pm", left.Limit);
+            restarted.Restore(sessions.ToText(), (app, since) => true);
+            Equal("also after a restart", "limit reached, back at 7:30pm", restarted.Visible(Start.AddSeconds(33), 5).Single(status => status.IsLetter).Limit);
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 6), Start.AddHours(1));
+            Equal("forgotten when it goes on", "", Current(sessions, Start.AddHours(1)).Limit);
+
+            // An agent that has asked for permission can also be stopped.
+            sessions.Apply(Create("PermissionRequest", "Bash", "", "c", "s", 7), Start.AddHours(1));
+            sessions.Apply(Create("StopFailure", "", "", "c", "s", 8), Start.AddHours(1));
+            Equal("nobody waits any more", Mood.Working, Current(sessions, Start.AddHours(1)).Mood);
         }
 
         // Tells two projects apart whose folders have the same name

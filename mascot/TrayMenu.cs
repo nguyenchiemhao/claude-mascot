@@ -95,6 +95,10 @@ namespace ClaudeMascot
             {
                 return status.Name + ": works, " + time;
             }
+            if (status.Limit != "")
+            {
+                return status.Name + ": " + status.Limit;
+            }
             return status.Name + (status.Mood == Mood.Failed ? ": failed after " : ": done, took ") + time;
         }
 

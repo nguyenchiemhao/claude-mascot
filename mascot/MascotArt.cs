@@ -338,9 +338,10 @@ namespace ClaudeMascot
 
         // Draws the letter of a session whose work the user has not seen yet, with the
         // hat of its project
-        // Input: graphics with the area of a letter, hat from HatFor
+        // Input: graphics with the area of a letter, hat from HatFor, whether the work has
+        // to wait for a usage limit, which puts a clock on the letter
         // Output: none
-        public static void DrawLetter(Graphics graphics, int look)
+        public static void DrawLetter(Graphics graphics, int look, bool isLimit = false)
         {
             GraphicsState state = Begin(graphics, LetterWidth / 2f);
 
@@ -351,7 +352,16 @@ namespace ClaudeMascot
                 graphics.FillRectangle(paper, -28, -40, 56, 38);
                 graphics.DrawRectangle(line, -28, -40, 56, 38);
                 graphics.DrawLines(line, new[] { new PointF(-28, -40), new PointF(0, -18), new PointF(28, -40) });
-                graphics.FillEllipse(seal, -6, -24, 12, 12);
+                if (isLimit)
+                {
+                    graphics.FillEllipse(Brushes.White, -13, -33, 26, 26);
+                    graphics.DrawEllipse(line, -13, -33, 26, 26);
+                    graphics.DrawLines(line, new[] { new PointF(0, -28), new PointF(0, -20), new PointF(6, -16) });
+                }
+                else
+                {
+                    graphics.FillEllipse(seal, -6, -24, 12, 12);
+                }
             }
             graphics.ScaleTransform(LetterHat, LetterHat);
             DrawOutfit(graphics, AgentLooks + look, -40 / LetterHat);

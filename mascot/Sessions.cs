@@ -170,9 +170,16 @@ namespace ClaudeMascot
                 {
                     return RunningAgents == 0 ? Label + ", done in " + MascotArt.Describe(Time) : "";
                 }
+                if (Mood == Mood.Failed && Limit != "")
+                {
+                    return Label + ": " + Limit;
+                }
                 return Question != "" ? Label + ": " + Question : "";
             }
         }
+
+        // Word about the usage limit that has stopped it, empty when none has
+        public string Limit = "";
 
         // Steps of the work, 0 when Claude keeps no list; the one it works on
         public int Steps = 0;
@@ -207,6 +214,7 @@ namespace ClaudeMascot
         private static readonly TimeSpan ChatTime = TimeSpan.FromSeconds(12);
         private static readonly TimeSpan TalkTime = TimeSpan.FromSeconds(2.5);
         private static readonly TimeSpan ByeTime = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan LimitTime = TimeSpan.FromSeconds(8);
         private static readonly TimeSpan FlagTime = TimeSpan.FromSeconds(6);
 
         // Stands for the tool of a command that runs tests
@@ -243,6 +251,7 @@ namespace ClaudeMascot
             [ScriptIgnore]
             public DateTime? PushedAt;
             public int Context;
+            public string Limit = "";
 
             // When it says goodbye, null before the rest after its work
             [ScriptIgnore]
@@ -459,6 +468,7 @@ namespace ClaudeMascot
             session.Order = hook.Order;
             session.HasEnded = hook.Name == "SessionEnd";
             session.Mood = mood.Value;
+            session.Limit = hook.Limit;
             session.IsUnseen = mood == Mood.Done || mood == Mood.Failed;
             session.PromptedAt = hook.Name == "UserPromptSubmit" ? now : session.PromptedAt;
             session.Since = now;
@@ -669,7 +679,7 @@ namespace ClaudeMascot
         {
             bool isParty = session.Mood == Mood.Done && (session.StoppedAt ?? now) - session.StartedAt >= LongWork;
 
-            return session.Since + (isParty ? PartyTime : LongestStay(session.Mood));
+            return session.Since + (isParty ? PartyTime : session.Limit != "" ? LimitTime : LongestStay(session.Mood));
         }
 
         // Tells whether an agent of a session is still at work
@@ -713,6 +723,7 @@ namespace ClaudeMascot
                 Step = session.Steps.Current,
                 Context = session.Context,
                 IsPushed = now - session.PushedAt < FlagTime,
+                Limit = session.Limit,
                 Session = session.Id,
                 Folder = session.Folder,
                 Parent = CountTwins(session.Path) > 1 ? ParentOf(session.Path) : "",
@@ -973,8 +984,9 @@ namespace ClaudeMascot
         private static void FollowAgents(Session session, HookEvent hook, DateTime now)
         {
             Agent agent;
-            // Claude Code sends no SubagentStop after an agent has handed back its result.
-            bool hasStopped = hook.Name == "SubagentStop" || (hook.Name == "PostToolUse" && hook.Tool == "SubagentHandback");
+            // Claude Code sends no SubagentStop after an agent has handed back its result, or
+            // when an error such as a usage limit has stopped it.
+            bool hasStopped = hook.Name == "SubagentStop" || hook.Name == "StopFailure" || (hook.Name == "PostToolUse" && hook.Tool == "SubagentHandback");
 
             if (hook.Name == "SessionEnd" || hook.Name == "Interrupt")
             {
@@ -1208,14 +1220,15 @@ namespace ClaudeMascot
                     return isAgent ? (Mood?)null : Mood.Working;
                 case "SubagentStop":
                     return isWaiting && isAgent && session.WaitingAgent == hook.Agent ? session.MoodBeforeWait : (Mood?)null;
+                case "StopFailure":
+                    // The session goes on without an agent that has failed.
+                    return !isAgent ? Mood.Failed : isWaiting && session.WaitingAgent == hook.Agent ? session.MoodBeforeWait : (Mood?)null;
                 case "PermissionRequest":
                     return Mood.Waiting;
                 case "Notification":
                     return MoodAfterNote(hook.Note);
                 case "Stop":
                     return Mood.Done;
-                case "StopFailure":
-                    return Mood.Failed;
                 case "Interrupt":
                     return Mood.Idle;
                 case "SessionEnd":

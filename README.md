@@ -63,6 +63,10 @@ doing on this PC.
   write to the session, or when its window is in front while you use the PC. If several
   sessions share that window, this counts for the one you wrote to last. While a letter
   lies there, the cat stays away.
+- When a usage limit stops a session, its mascot says "my-app: limit reached, back at
+  7:30pm", waves goodbye after 8 seconds and leaves a letter with a clock. Rest the mouse
+  on the letter to read the time again. An agent that a limit or another error has stopped
+  leaves like a finished one, and its session goes on. In the cloud the reason is not known.
 - When Claude starts to wait, a bubble shows its question, or the tool that needs
   permission. After a turn it says "my-app, done in 12m 05s", and then what the
   next-step box of the desktop app asks. Each text leaves after 5 seconds; the red "!"
@@ -213,7 +217,8 @@ Claude Code.
 
 Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the event,
 session, tool, agent and folder name to the mascot on this PC, and the text of a
-question to you and of the steps of the work, which are shown but never saved. Of a
+question to you and of the steps of the work, which are shown but never saved. When a usage limit stops
+Claude, it passes on the time of the reset, which is saved. Of a
 command it only passes on whether it runs tests or has pushed to Git. It reads the size of
 the conversation from the end of the session log. Prompts, commands and results are not
 passed on. Only these are saved: the open sessions

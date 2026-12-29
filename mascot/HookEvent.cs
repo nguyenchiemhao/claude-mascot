@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 namespace ClaudeMascot
@@ -10,7 +11,7 @@ namespace ClaudeMascot
     // user and the steps of the work are taken, to show them.
     internal class HookEvent
     {
-        private const int FieldCount = 16;
+        private const int FieldCount = 17;
         private const int LongestQuestion = 200;
 
         public string Name = "";
@@ -38,6 +39,9 @@ namespace ClaudeMascot
 
         // What a shell command is good for, for the class Command
         public string Job = "";
+
+        // Word about a usage limit that has stopped the work, empty for all else
+        public string Limit = "";
 
         // Tokens in the memory of the session, 0 when unknown
         public int Context;
@@ -83,6 +87,7 @@ namespace ClaudeMascot
                 Question = ReadQuestion(fields),
                 Change = ReadChange(fields),
                 Job = ReadJob(fields),
+                Limit = ReadLimit(fields),
                 LogFile = Read(fields, "transcript_path"),
             };
         }
@@ -122,6 +127,7 @@ namespace ClaudeMascot
                 Change = parts[13],
                 Job = parts[14],
                 Context = context,
+                Limit = parts[16],
             };
         }
 
@@ -130,7 +136,7 @@ namespace ClaudeMascot
         // Output: text
         public string ToText()
         {
-            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession, Question, Path, Change, Job, Context.ToString(CultureInfo.InvariantCulture));
+            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession, Question, Path, Change, Job, Context.ToString(CultureInfo.InvariantCulture), Limit);
         }
 
         // Reads one text field
@@ -205,6 +211,23 @@ namespace ClaudeMascot
                 return "";
             }
             return Command.JobOf(Read(input, "command"), hasRun ? Read(answer, "stdout") + "\n" + Read(answer, "stderr") : null);
+        }
+
+        // Words why a usage limit has stopped the work, and when it can go on
+        // Input: fields of the hook call
+        // Output: text, empty when something else has happened
+        private static string ReadLimit(Dictionary<string, object> fields)
+        {
+            Match reset;
+
+            if (Read(fields, "hook_event_name") != "StopFailure" || Read(fields, "error") != "rate_limit")
+            {
+                return "";
+            }
+            // shortcut: only the message for the user has the time, such as "resets 7:30pm
+            // (Asia/Tokyo)"; if its words change, the time is missing.
+            reset = Regex.Match(Read(fields, "last_assistant_message"), @"\bresets ([\w:, ]{1,30})");
+            return "limit reached" + (reset.Success ? ", back at " + reset.Groups[1].Value.Trim() : "");
         }
 
         // Reads one field of any kind
