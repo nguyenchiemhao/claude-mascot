@@ -27,13 +27,25 @@ namespace ClaudeMascot
         Bye,
     }
 
+    // How a mascot comes to its place or leaves it
+    internal enum Way
+    {
+        Jump,
+        Spin,
+        Portal,
+        Balloon,
+        Smoke,
+        Ufo,
+    }
+
     // What the taskbar shows for one agent
     internal class AgentStatus
     {
         public int Look;
         public Work Work;
 
-        // Part of the jump to its place and of the jump away, 0 to 1
+        // How it comes or leaves, and which part of that is done, 0 to 1
+        public Way Way;
         public float Coming = 1;
         public float Leaving = 0;
         public string Name = "";
@@ -123,7 +135,8 @@ namespace ClaudeMascot
 
         public Leisure Leisure = Leisure.None;
 
-        // Part of the jump to the taskbar and of the jump away, 0 to 1
+        // How it comes or leaves, and which part of that is done, 0 to 1
+        public Way Way;
         public float Coming = 1;
         public float Leaving = 0;
 
@@ -264,7 +277,7 @@ namespace ClaudeMascot
         public const int SessionLooks = 10;
         private static readonly TimeSpan RestTime = TimeSpan.FromSeconds(7);
         private static readonly TimeSpan LeaveTime = TimeSpan.FromSeconds(10);
-        private static readonly TimeSpan TravelTime = TimeSpan.FromSeconds(0.9);
+        private static readonly TimeSpan TravelTime = TimeSpan.FromSeconds(1.2);
         private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
         private static readonly TimeSpan LongCommand = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan Forgotten = TimeSpan.FromHours(12);
@@ -421,7 +434,7 @@ namespace ClaudeMascot
             session.LeaveAt = session.ChatUntil = null;
             if (isCut && wasShown)
             {
-                // No time to wave, only for the jump.
+                // No time to wave, only to leave.
                 session.LeaveAt = now + TravelTime - ByeTime;
             }
             return session.IsHidden ? null : startsWaiting ? Mood.Waiting : isAllDone ? Mood.Done : (Mood?)null;
@@ -513,7 +526,7 @@ namespace ClaudeMascot
             if (shown.All(status => status.IsLetter))
             {
                 idleSince = idleSince ?? now;
-                shown.Insert(0, new Status { Coming = ComingAfter(now - idleSince) });
+                shown.Insert(0, new Status { Way = WayAt(idleSince, 0), Coming = ComingAfter(now - idleSince) });
             }
             else
             {
@@ -656,6 +669,7 @@ namespace ClaudeMascot
                 IsNew = now - newsSince <= NewsTime,
                 Leisure = leisure,
                 IsNewcomer = now - session.ArrivedAt < HelloTime,
+                Way = WayAt(leisure == Leisure.Bye ? session.LeaveAt : session.ArrivedAt, session.Number),
                 Coming = ComingAfter(now - session.ArrivedAt),
                 Leaving = leisure == Leisure.Bye ? LeavingBefore(session.LeaveAt.Value + ByeTime - now) : 0,
                 IsUrgent = mood == Mood.Waiting && now - session.WaitingSince >= Patience,
@@ -674,7 +688,7 @@ namespace ClaudeMascot
                 Agents = session.Agents.Values
                     .Where(agent => IsPresent(agent, now))
                     .OrderBy(agent => agent.Look)
-                    .Select(agent => new AgentStatus { Look = agent.Look, Work = session.App == CloudApp && agent.IsRunning ? Work.Type : WorkOf(agent, now), Coming = ComingAfter(now - agent.ArrivedAt), Leaving = agent.IsRunning ? 0 : LeavingBefore(LeaveTime - (now - agent.DoneAt.Value)), Name = agent.Name, Time = (agent.DoneAt ?? now) - agent.StartedAt })
+                    .Select(agent => new AgentStatus { Look = agent.Look, Work = session.App == CloudApp && agent.IsRunning ? Work.Type : WorkOf(agent, now), Way = WayAt(agent.IsRunning ? agent.ArrivedAt : agent.DoneAt, session.Number + agent.Look + 1), Coming = ComingAfter(now - agent.ArrivedAt), Leaving = agent.IsRunning ? 0 : LeavingBefore(LeaveTime - (now - agent.DoneAt.Value)), Name = agent.Name, Time = (agent.DoneAt ?? now) - agent.StartedAt })
                     .ToList(),
             };
         }
@@ -1039,6 +1053,17 @@ namespace ClaudeMascot
         private static float ComingAfter(TimeSpan? age)
         {
             return age == null ? 1 : (float)Math.Max(0, Math.Min(1, age.Value.TotalSeconds / TravelTime.TotalSeconds));
+        }
+
+        // Chooses a way as if by chance. The same journey always gets the same way, so
+        // nobody has to remember it.
+        // Input: when the journey starts, number that tells apart those who start together
+        // Output: way
+        private static Way WayAt(DateTime? start, int number)
+        {
+            ulong mixed = unchecked(((ulong)(start ?? DateTime.MinValue).Ticks + (ulong)number * 7919) * 0x9E3779B97F4A7C15);
+
+            return (Way)((mixed >> 32) % (ulong)Enum.GetValues(typeof(Way)).Length);
         }
 
         // Works out how far a mascot is on its way out

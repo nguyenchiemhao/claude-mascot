@@ -61,6 +61,7 @@ namespace ClaudeMascot
             CheckLeisure();
             CheckChat();
             CheckTravel();
+            CheckWays();
             CheckFistBump();
             CheckSide();
             CheckWork();
@@ -202,14 +203,14 @@ namespace ClaudeMascot
             Equal("rests", Work.Rest, Current(sessions, Start.AddSeconds(5)).Agents[0].Work);
             Equal("no longer counted", 0, Current(sessions, Start.AddSeconds(5)).RunningAgents);
             Equal("says goodbye", Work.Bye, Current(sessions, Start.AddSeconds(8)).Agents[0].Work);
-            Equal("waves first", 0f, Current(sessions, Start.AddSeconds(9)).Agents[0].Leaving);
+            Equal("waves first", 0f, Current(sessions, Start.AddSeconds(8.5)).Agents[0].Leaving);
             Equal("then jumps away", true, Current(sessions, Start.AddSeconds(9.8)).Agents[0].Leaving > 0.5f);
             Equal("is gone", 0, Current(sessions, Start.AddSeconds(10.1)).Agents.Count);
             Send(sessions, "SubagentStart", "", "", "a");
             Equal("comes back to work", Work.Think, Current(sessions, Start.AddSeconds(1)).Agents[0].Work);
             Send(sessions, "Interrupt");
             Equal("jumps away at once after an interrupt", 0f, Current(sessions, Start).Agents[0].Leaving);
-            Equal("without a rest", 0, Current(sessions, Start.AddSeconds(1)).Agents.Count);
+            Equal("without a rest", 0, Current(sessions, Start.AddSeconds(1.3)).Agents.Count);
         }
 
         // Gives every project its own hat, also after a restart
@@ -690,14 +691,14 @@ namespace ClaudeMascot
         {
             Sessions sessions = new Sessions();
             Func<double, Status> at = seconds => Current(sessions, Start.AddSeconds(seconds));
-            Func<float, float, float, PointF> headAt = (coming, leaving, home) =>
+            Func<Way, float, float, float, PointF> headAt = (way, coming, leaving, home) =>
             {
                 PointF[] head = { new PointF(0, -95) };
 
                 using (Bitmap picture = new Bitmap(1, 1))
                 using (Graphics graphics = Graphics.FromImage(picture))
                 {
-                    MascotArt.Travel(graphics, coming, leaving, home);
+                    TravelArt.Move(graphics, way, coming, leaving, home);
                     graphics.Transform.TransformPoints(head);
                 }
                 return head[0];
@@ -709,20 +710,20 @@ namespace ClaudeMascot
             sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
             Equal("a session starts in the air", 0f, at(0).Coming);
             Equal("on its way", true, at(0.4).Coming > 0 && at(0.4).Coming < 1);
-            Equal("has landed", 1f, at(1).Coming);
+            Equal("has landed", 1f, at(1.3).Coming);
             sessions.Apply(Create("SubagentStart", "", "", "x", "s", 2), Start.AddSeconds(5));
             Equal("an agent comes", 0f, at(5).Agents[0].Coming);
             Equal("its session is here already", 1f, at(5).Coming);
-            Equal("the agent has landed", 1f, at(6).Agents[0].Coming);
+            Equal("the agent has landed", 1f, at(6.3).Agents[0].Coming);
             sessions.Apply(Create("SubagentStop", "", "", "x", "s", 3), Start.AddSeconds(7));
             sessions.Apply(Create("SubagentStart", "", "", "x", "s", 4), Start.AddSeconds(9));
             Equal("one that was still here does not come again", 1f, at(9).Agents[0].Coming);
             sessions.Apply(Create("Interrupt", "", "", "", "s", 5), Start.AddSeconds(10));
             Equal("an interrupted session leaves", Leisure.Bye, at(10.1).Leisure);
-            Equal("with its agents", true, at(10.7).Leaving > 0.5f && at(10.7).Agents[0].Leaving > 0.5f);
-            Equal("and is gone", "", at(11).Folder);
+            Equal("with its agents", true, at(10.9).Leaving > 0.5f && at(10.9).Agents[0].Leaving > 0.5f);
+            Equal("and is gone", "", at(11.3).Folder);
             Equal("its clock has stopped", TimeSpan.FromSeconds(10), sessions.List(Start.AddSeconds(60), (app, since) => true)[0].Time);
-            Equal("the idle mascot comes after it", 0f, at(11).Coming);
+            Equal("the idle mascot comes after it", 0f, at(11.3).Coming);
             sessions.Apply(Create("SessionEnd", "", "", "", "s", 6), Start.AddSeconds(20));
             Equal("nobody leaves twice", "", at(20.1).Folder);
             sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 7), Start.AddSeconds(30));
@@ -736,15 +737,56 @@ namespace ClaudeMascot
             sessions.Apply(Create("PermissionRequest", "Bash", "", "", "t", 9), Start.AddSeconds(60));
             Equal("one that waits at once comes, too", 0f, sessions.Visible(Start.AddSeconds(60), 5).Single(status => status.Session == "t").Coming);
 
-            Equal("stands still", new PointF(0, -95), headAt(1, 0, 0));
-            Equal("comes from above", true, headAt(0, 0, 0).Y < -100);
-            Equal("an agent comes from its session", -80f, headAt(0, 0, -80).X);
-            Equal("and goes back there", -80f, headAt(1, 1, -80).X);
-            for (float part = 0; part <= 1; part += 0.02f)
+            Equal("comes from above", true, headAt(Way.Jump, 0, 0, 0).Y < -100);
+            Equal("an agent comes from its session", -80f, headAt(Way.Jump, 0, 0, -80).X);
+            Equal("and goes back there", -80f, headAt(Way.Jump, 1, 1, -80).X);
+            foreach (Way way in Enum.GetValues(typeof(Way)))
             {
-                highest = Math.Min(highest, Math.Min(headAt(part, 0, 0).Y, headAt(1, part, 0).Y));
+                Equal("ends at its place: " + way, new PointF(0, -95), headAt(way, 1, 0, 0));
+                for (float part = 0; part <= 1; part += 0.02f)
+                {
+                    highest = Math.Min(highest, Math.Min(headAt(way, part, 0, 0).Y, headAt(way, 1, part, 0).Y));
+                }
             }
             Equal("the picture does not cut its hat", true, highest > -MascotArt.Height);
+        }
+
+        // Chooses a new way for every coming and leaving
+        // Input: none
+        // Output: none
+        private static void CheckWays()
+        {
+            Sessions sessions = new Sessions();
+            int all = Enum.GetValues(typeof(Way)).Length;
+            List<Way> coming = new List<Way>();
+            List<Way> leaving = new List<Way>();
+            List<Way> agents = new List<Way>();
+            bool isSteady = true;
+            DateTime time = Start;
+            Status status;
+
+            for (int i = 0; i < 100; i++)
+            {
+                time = time.AddSeconds(60);
+                sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 4 * i + 1), time);
+                sessions.Apply(Create("SubagentStart", "", "", "x", "s", 4 * i + 2), time);
+                sessions.Apply(Create("SubagentStart", "", "", "y", "s", 4 * i + 3), time);
+                status = Current(sessions, time.AddSeconds(0.1));
+                coming.Add(status.Way);
+                agents.Add(status.Agents[0].Way);
+                isSteady &= Current(sessions, time.AddSeconds(1)).Way == status.Way;
+                isSteady &= Current(sessions, time.AddSeconds(1)).Agents[0].Way == status.Agents[0].Way;
+                sessions.Apply(Create("Interrupt", "", "", "", "s", 4 * i + 4), time.AddSeconds(10));
+                status = Current(sessions, time.AddSeconds(10.1));
+                leaving.Add(status.Way);
+                isSteady &= Current(sessions, time.AddSeconds(11)).Way == status.Way;
+            }
+            Equal("sessions come in every way", all, coming.Distinct().Count());
+            Equal("and leave in every way", all, leaving.Distinct().Count());
+            Equal("agents, too", all, agents.Distinct().Count());
+            Equal("nobody changes the way on the way", true, isSteady);
+            Equal("no way is rare", true, coming.GroupBy(way => way).All(group => group.Count() >= 5));
+            Equal("an agent does not copy its session", true, Enumerable.Range(0, 100).Count(i => coming[i] == agents[i]) < 50);
         }
 
         // Lets sessions that rest together talk and leave together

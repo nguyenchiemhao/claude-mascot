@@ -693,11 +693,20 @@ namespace ClaudeMascot
             graphics.ScaleTransform(scale, scale);
             graphics.TranslateTransform(x, 0);
             graphics.TranslateTransform(MascotArt.Width / 2f, MascotArt.Height);
-            if (!status.IsCloud)
-            {
-                MascotArt.DrawDust(graphics, status.Coming, status.Leaving);
-            }
-            MascotArt.Travel(graphics, status.Coming, status.Leaving, 0);
+            TravelArt.Draw(graphics, status.Way, status.Coming, status.Leaving, 0, () => DrawMascot(graphics, status, pose, seconds, time, corner, scale, gear));
+            graphics.ResetTransform();
+            graphics.ScaleTransform(scale, scale);
+            graphics.TranslateTransform(x + MascotArt.Width - MascotArt.AgentsOverlap, 0);
+            MascotArt.DrawAgents(graphics, status.Agents, seconds);
+            return pose == Pose.Sleep && status.Agents.Count == 0;
+        }
+
+        // Draws the mascot of a session with everything it shows
+        // Input: graphics with the origin at its feet, status, pose, time, time of its own
+        // movements, place on the screen, scale, gear
+        // Output: none
+        private void DrawMascot(Graphics graphics, Status status, Pose pose, double seconds, double time, PointF corner, float scale, Gear gear)
+        {
             graphics.TranslateTransform(-MascotArt.Width / 2f, -MascotArt.Height);
             if (status.IsCloud)
             {
@@ -716,11 +725,6 @@ namespace ClaudeMascot
             {
                 MascotArt.DrawQuestionMark(graphics, seconds);
             }
-            graphics.ResetTransform();
-            graphics.ScaleTransform(scale, scale);
-            graphics.TranslateTransform(x + MascotArt.Width - MascotArt.AgentsOverlap, 0);
-            MascotArt.DrawAgents(graphics, status.Agents, seconds);
-            return pose == Pose.Sleep && status.Agents.Count == 0;
         }
 
         // Finds where the mouse is, seen from the eyes of a mascot

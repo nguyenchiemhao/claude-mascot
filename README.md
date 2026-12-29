@@ -36,9 +36,10 @@ doing on this PC.
 - What an agent holds tells what it does: a magnifying glass for reading and
   searching, a keyboard for commands and other tools, paper and pencil for
   writing files, three dots for thinking.
-- A session drops from the sky and lands with a bounce, and in the end it jumps back up.
-  An agent hops out of its session and later back into it. After Esc, or when a session
-  closes while it works, they leave at once.
+- Sessions and agents come and leave in one of six ways, chosen by chance each time: with
+  a jump, a spin among stars, through a portal in the ground, on a balloon, in a puff of
+  smoke, or in the beam of a flying saucer. A jump takes a session to the sky and an agent
+  to its session. After Esc, or when a session closes while it works, they leave at once.
 - A finished agent drinks tea for 7 seconds, waves goodbye for 3, and leaves.
 - When a session comes to the taskbar, it and the others wave hello for 3 seconds, except
   those that wait for you or direct agents.

@@ -30,12 +30,6 @@ namespace ClaudeMascot
         public const int AgentsOverlap = 12;
         public const int LetterWidth = 76;
         private const float LetterHat = 0.55f;
-        private const float SkyHeight = 120;
-        private const float HopHeight = 55;
-        private const float FarScale = 0.15f;
-        // Part of the way in when it lands, and of the way out when it takes off
-        private const float Landing = 0.6f;
-        private const float TakeOff = 0.3f;
         // Size of a mascot on a cloud, and how high it stands there
         private const float CloudScale = 0.8f;
         private const float CloudHeight = 20;
@@ -98,48 +92,6 @@ namespace ClaudeMascot
             public Eyes Eyes;
             public PointF Gaze;
             public Gear Gear;
-        }
-
-        // Moves a mascot along its way: from the sky, or in a hop from the session of an
-        // agent, then a soft landing; and back again after a crouch
-        // Input: graphics with the origin at its feet, which stays changed; part of the way
-        // in and out, 0 to 1; distance to the session of an agent, 0 for a session
-        // Output: none
-        public static void Travel(Graphics graphics, float coming, float leaving, float home)
-        {
-            // 0 at its place, 1 far away
-            float away = leaving > 0 ? Math.Max(0, (leaving - TakeOff) / (1 - TakeOff)) : Math.Max(0, 1 - coming / Landing);
-            float bend = leaving > 0 ? Math.Min(1, leaving / TakeOff) : Math.Max(0, (coming - Landing) / (1 - Landing));
-            float squash = 1 - 0.28f * (float)Math.Sin(bend * Math.PI);
-            float scale = 1 - (1 - FarScale) * away;
-            // It falls faster and faster, and slows down on its way up.
-            float height = home == 0 ? SkyHeight * away * (2 - away) : HopHeight * 4 * away * (1 - away);
-
-            graphics.TranslateTransform(home * away, -height);
-            graphics.ScaleTransform(scale * (2 - squash), scale * squash);
-        }
-
-        // Draws the dust where a mascot lands or takes off
-        // Input: graphics with the origin at its feet, part of the way in and out, 0 to 1
-        // Output: none
-        public static void DrawDust(Graphics graphics, float coming, float leaving)
-        {
-            float age = leaving > 0 ? (leaving - TakeOff) / (1 - TakeOff) : (coming - Landing) / (1 - Landing);
-            float size;
-
-            if (age <= 0 || age >= 1)
-            {
-                return;
-            }
-            graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (Brush dust = new SolidBrush(Color.FromArgb((int)(210 * (1 - age)), 235, 228, 218)))
-            {
-                for (int i = 0; i < 6; i++)
-                {
-                    size = (16 - i / 2 * 3) * (0.6f + age * 0.6f);
-                    graphics.FillEllipse(dust, (i % 2 == 0 ? -1 : 1) * (22 + age * (14 + i / 2 * 9)) - size / 2, -size * (0.7f + age * 0.5f), size, size);
-                }
-            }
         }
 
         // Draws a cloud and lets the mascot stand on it, a little smaller, so that the
@@ -398,6 +350,7 @@ namespace ClaudeMascot
         public static void DrawAgents(Graphics graphics, List<AgentStatus> agents, double time)
         {
             GraphicsState state;
+            float home;
             List<AgentStatus> shown = ChooseAgents(agents);
             int hidden = agents.Except(shown).Count(agent => !agent.IsDone);
 
@@ -405,9 +358,8 @@ namespace ClaudeMascot
             {
                 state = Begin(graphics, (i + 0.5f) * AgentWidth);
                 graphics.ScaleTransform(AgentScale, AgentScale);
-                DrawDust(graphics, shown[i].Coming, shown[i].Leaving);
-                Travel(graphics, shown[i].Coming, shown[i].Leaving, (AgentsOverlap - Width / 2f - (i + 0.5f) * AgentWidth) / AgentScale);
-                DrawAgent(graphics, shown[i], time + i * 0.45);
+                home = (AgentsOverlap - Width / 2f - (i + 0.5f) * AgentWidth) / AgentScale;
+                TravelArt.Draw(graphics, shown[i].Way, shown[i].Coming, shown[i].Leaving, home, () => DrawAgent(graphics, shown[i], time + i * 0.45));
                 graphics.Restore(state);
             }
             if (hidden > 0)
