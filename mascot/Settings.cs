@@ -63,7 +63,7 @@ namespace ClaudeMascot
         public readonly Setting Ways = new Setting("Coming and leaving", "Jump,Spin,Portal,Balloon,Smoke,Ufo", "Jump", "Spin", "Portal", "Balloon", "Smoke", "Ufo") { IsList = true };
 
         // Claude Code sums up a session at about 367k tokens, or earlier in a small model.
-        public readonly Setting Backpack = new Setting("Backpack", "Full at 370k", "Full at 170k", "Full at 370k", "Full at 950k", "Off");
+        public readonly Setting PaperPile = new Setting("Paper pile", "Full at 370k", "Full at 170k", "Full at 370k", "Full at 950k", "Off");
 
         // Gets how mascots may come and leave
         public Way[] ChosenWays
@@ -71,12 +71,12 @@ namespace ClaudeMascot
             get { return Ways.Options.Where(Ways.IsOn).Select(name => (Way)Enum.Parse(typeof(Way), name)).ToArray(); }
         }
 
-        // Tells how full the backpack of a session is
+        // Tells how high the paper pile of a session is
         // Input: tokens in its memory
-        // Output: 0 to 1, 0 without a backpack
+        // Output: 0 to 1, 0 without a pile
         public float FillOf(int tokens)
         {
-            return Backpack.Value == "Off" ? 0 : Math.Min(1, tokens / (1000f * int.Parse(Backpack.Value.Substring("Full at ".Length).TrimEnd('k'), CultureInfo.InvariantCulture)));
+            return PaperPile.Value == "Off" ? 0 : Math.Min(1, tokens / (1000f * int.Parse(PaperPile.Value.Substring("Full at ".Length).TrimEnd('k'), CultureInfo.InvariantCulture)));
         }
 
         public readonly Setting Weather = new Setting("Weather", Sky.BySeason, Sky.BySeason, Sky.Auto, "Rain", "Snow", "Hanoi", "Da Nang", "Ho Chi Minh City", "Singapore", "Tokyo", "London", "New York", Sky.Off);
@@ -117,7 +117,7 @@ namespace ClaudeMascot
         // Lists the settings in the order of the menu
         public Setting[] All
         {
-            get { return new[] { Side, Size, Sound, Cheer, Volume, Rest, Ways, Backpack, Weather, Break, Hotkey, Cloud }; }
+            get { return new[] { Side, Size, Sound, Cheer, Volume, Rest, Ways, PaperPile, Weather, Break, Hotkey, Cloud }; }
         }
 
         // Gets the size, 1 for 100%

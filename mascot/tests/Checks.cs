@@ -64,7 +64,7 @@ namespace ClaudeMascot
             CheckWays();
             CheckChosenWays();
             CheckSteps();
-            CheckBackpack();
+            CheckPaperPile();
             CheckCommands();
             CheckFistBump();
             CheckSide();
@@ -875,7 +875,7 @@ namespace ClaudeMascot
         // Reads how full the memory of a session is from the end of its log
         // Input: none
         // Output: none
-        private static void CheckBackpack()
+        private static void CheckPaperPile()
         {
             Sessions sessions = new Sessions();
             Sessions restarted = new Sessions();
@@ -906,8 +906,8 @@ namespace ClaudeMascot
             Equal("also after a restart", 185000, Current(restarted, Start).Context);
             Equal("half full", 0.5f, new Settings().FillOf(185000));
             Equal("never more than full", 1f, new Settings().FillOf(900000));
-            Equal("another size", 1f, Settings.FromText("Backpack=Full at 170k").FillOf(170000));
-            Equal("no backpack", 0f, Settings.FromText("Backpack=Off").FillOf(300000));
+            Equal("another size", 1f, Settings.FromText("Paper pile=Full at 170k").FillOf(170000));
+            Equal("no paper pile", 0f, Settings.FromText("Paper pile=Off").FillOf(300000));
         }
 
         // Sees in a command only whether it pushes or tests

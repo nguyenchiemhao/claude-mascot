@@ -36,10 +36,10 @@ doing on this PC.
 - When Claude keeps a list of steps, its mascot stands on a small bar: green for finished
   steps, yellow for the one at work. Rest the mouse on the mascot to read "3/5: Build".
   Claude does not make a list for every task, and in some apps hardly ever.
-- The backpack shows how full the memory of a session is. It appears at 25% and grows; at
-  85% it turns red and the mascot sweats, so it is a good time for a new session. Claude
-  Code sums up long sessions by itself, at about 367,000 tokens unless you have changed
-  that. For a model with 200,000 tokens choose "Full at 170k" in the tray menu.
+- The paper next to a mascot shows how full the memory of a session is. It appears at 25%
+  and piles up; at 85% it sways and the mascot sweats, so it is a good time for a new
+  session. Claude Code sums up long sessions by itself, at about 367,000 tokens unless you
+  have changed that. For a model with 200,000 tokens choose "Full at 170k" in the tray menu.
 - While tests run, the mascot shakes a test tube, and after a push to Git it waves a green
   flag for 6 seconds. A push that was rejected or had nothing to send gets no flag.
 - What an agent holds tells what it does: a magnifying glass for reading and
@@ -127,7 +127,7 @@ doing on this PC.
     instrument and volume above, so Sound: Off turns it off, too.
   - Free time: by the hour, or always the same rest.
   - Coming and leaving: turn each of the six ways on or off. With none, mascots just appear.
-  - Backpack: how many tokens fill it (170k, 370k or 950k), or off.
+  - Paper pile: how many tokens make it full (170k, 370k or 950k), or off.
   - Break reminder: after 90 minutes, or off.
   - Hotkey: Ctrl+Alt+J, Ctrl+Alt+M, Ctrl+Shift+F12 or off. A message tells you when
     another app already has it.

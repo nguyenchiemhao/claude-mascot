@@ -18,7 +18,7 @@ namespace ClaudeMascot
         public static int Read(string path)
         {
             // shortcut: Claude Code does not document this file; if its format changes,
-            // the backpack stays away.
+            // the paper pile stays away.
             string[] lines;
             int tokens;
 

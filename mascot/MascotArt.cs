@@ -26,12 +26,14 @@ namespace ClaudeMascot
         private const int OtherStrawHat = 19;
         private const int Hats = 5;
         private const float AgentScale = 0.62f;
-        private const float StepsWidth = 90;
+        private const float StepsWidth = 116;
         public const float StepsHeight = 13;
         private const int MostStepLines = 12;
-        // A backpack below this is not worth a look, and one above that is too heavy
-        private const float LightPack = 0.25f;
-        private const float HeavyPack = 0.85f;
+        // A pile below this is not worth a look, and one above that is too much
+        private const float LowPile = 0.25f;
+        private const float HighPile = 0.85f;
+        private const int MostSheets = 11;
+        private const float SheetHeight = 6;
         public const float AgentWidth = 68;
         public const int AgentsOverlap = 12;
         public const int LetterWidth = 76;
@@ -98,9 +100,6 @@ namespace ClaudeMascot
             public Eyes Eyes;
             public PointF Gaze;
             public Gear Gear;
-
-            // How full the backpack is, 0 without one
-            public float Pack;
         }
 
         // Draws a cloud and lets the mascot stand on it, a little smaller, so that the
@@ -117,12 +116,12 @@ namespace ClaudeMascot
 
         // Draws the mascot in a cleared area of Width x Height
         // Input: graphics, pose, time in seconds, gaze (-1 to 1 each way), hat from HatFor,
-        // gear, how full the backpack is (0 to 1)
+        // gear, how high the paper pile is (0 to 1)
         // Output: none
-        public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze, int look, Gear gear = Gear.None, float pack = 0)
+        public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze, int look, Gear gear = Gear.None, float pile = 0)
         {
             GraphicsState state = Begin(graphics, Width / 2f);
-            Stance stance = new Stance { Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open, Look = look < 0 ? -1 : AgentLooks + look, Pack = pack };
+            Stance stance = new Stance { Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open, Look = look < 0 ? -1 : AgentLooks + look };
 
             // These leave no room for an umbrella, or have a sunshade.
             stance.Gear = pose == Pose.Sleep || pose == Pose.Beach || pose == Pose.Jump || pose == Pose.Beg ? gear & ~Gear.Umbrella : gear;
@@ -260,7 +259,13 @@ namespace ClaudeMascot
                     break;
             }
             graphics.Restore(state);
-            if (pack >= HeavyPack)
+            if (pile >= LowPile)
+            {
+                state = Begin(graphics, Width / 2f);
+                DrawPile(graphics, pile, time);
+                graphics.Restore(state);
+            }
+            if (pile >= HighPile)
             {
                 state = Begin(graphics, Width / 2f);
                 DrawSweat(graphics, -LegHeight - BodyHeight, time);
@@ -727,30 +732,31 @@ namespace ClaudeMascot
             graphics.Restore(state);
         }
 
-        // Draws the backpack behind the body: the fuller the memory, the bigger
-        // Input: graphics, top of the body, how full it is, 0 to 1
+        // Draws the paper that piles up next to the mascot: the fuller the memory, the higher
+        // Input: graphics, how full it is, 0 to 1, time
         // Output: none
-        private static void DrawPack(Graphics graphics, float top, float fill)
+        private static void DrawPile(Graphics graphics, float fill, double time)
         {
-            float width = BodyWidth + 6 + 34 * fill;
-            float height = 26 + 34 * fill;
-            RectangleF box = new RectangleF(-width / 2, top + 40 - height, width, height);
+            int count = (int)Math.Round(fill * MostSheets);
+            float sway = fill >= HighPile ? Wave(time, 1.4) * 0.5f : 0;
+            float x;
+            float y;
 
-            using (Pen line = new Pen(Ink, 3) { LineJoin = LineJoin.Round })
-            using (Brush cloth = new SolidBrush(fill >= HeavyPack ? Color.FromArgb(214, 60, 50) : Color.FromArgb(138, 148, 72)))
-            using (GraphicsPath pack = new GraphicsPath())
+            using (Pen line = new Pen(Ink, 1.8f))
+            using (Brush second = new SolidBrush(Color.FromArgb(222, 226, 232)))
             {
-                pack.AddArc(box.X, box.Y, 20, 20, 180, 90);
-                pack.AddArc(box.Right - 20, box.Y, 20, 20, 270, 90);
-                pack.AddArc(box.Right - 14, box.Bottom - 14, 14, 14, 0, 90);
-                pack.AddArc(box.X, box.Bottom - 14, 14, 14, 90, 90);
-                pack.CloseFigure();
-                graphics.FillPath(cloth, pack);
-                graphics.DrawPath(line, pack);
+                for (int i = 0; i < count; i++)
+                {
+                    // Nobody has put them straight, and a high pile sways more at the top.
+                    x = -60 + new[] { 1, 4, 0, 3, 2 }[i % 5] + sway * i;
+                    y = -SheetHeight * (i + 1);
+                    graphics.FillRectangle(i % 2 == 0 ? Brushes.White : second, x, y, 26, SheetHeight);
+                    graphics.DrawRectangle(line, x, y, 26, SheetHeight);
+                }
             }
         }
 
-        // Draws the drops of a mascot whose backpack is too heavy
+        // Draws the drops of a mascot whose paper pile is too high
         // Input: graphics, top of the body, time
         // Output: none
         private static void DrawSweat(Graphics graphics, float top, double time)
@@ -763,8 +769,8 @@ namespace ClaudeMascot
                 for (int i = 0; i < 2; i++)
                 {
                     fall = (float)((time * 0.8 + i * 0.5) % 1);
-                    graphics.FillEllipse(water, (i == 0 ? -50 : 42) + (i == 0 ? -6 : 6) * fall, top - 8 + fall * 26, 7, 10);
-                    graphics.DrawEllipse(line, (i == 0 ? -50 : 42) + (i == 0 ? -6 : 6) * fall, top - 8 + fall * 26, 7, 10);
+                    graphics.FillEllipse(water, 42 + 6 * fall, top - 8 + fall * 26, 7, 10);
+                    graphics.DrawEllipse(line, 42 + 6 * fall, top - 8 + fall * 26, 7, 10);
                 }
             }
         }
@@ -870,10 +876,6 @@ namespace ClaudeMascot
             {
                 DrawUmbrella(graphics);
             }
-            if (stance.Pack >= LightPack)
-            {
-                DrawPack(graphics, top, stance.Pack);
-            }
             using (Brush skin = new SolidBrush(Skin))
             {
                 if (stance.HasLegs)
@@ -892,14 +894,6 @@ namespace ClaudeMascot
                     DrawArm(graphics, skin, 1, top + height * 0.62f, stance.RightArm);
                 }
                 graphics.FillRectangle(skin, -BodyWidth / 2, top, BodyWidth, height);
-            }
-            if (stance.Pack >= LightPack)
-            {
-                using (Brush strap = new SolidBrush(SkinDark))
-                {
-                    graphics.FillRectangle(strap, -BodyWidth / 2 + 5, top, 6, height * 0.75f);
-                    graphics.FillRectangle(strap, BodyWidth / 2 - 11, top, 6, height * 0.75f);
-                }
             }
             if ((stance.Gear & Gear.Scarf) != 0)
             {
