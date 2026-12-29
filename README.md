@@ -68,7 +68,8 @@ doing on this PC.
   comes to the front; when none is open, one is started. Without any of them the
   mascot says "Hi!". The same happens when the window of a session is gone.
 - In VS Code the session opens only if the folder name in the window title, or a
-  single open window, tells which window is right. Otherwise only a window is shown.
+  single open window, tells which window is right. When two open folders have the same
+  name, VS Code is asked for the window with the right path.
   The first time, VS Code may ask whether the extension may open the link.
 - A soft sound plays when Claude starts to wait for you, and a short cheerful tune when
   it is done and no agent is still at work. There is no sound while the

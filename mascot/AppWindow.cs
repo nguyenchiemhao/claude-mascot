@@ -6,6 +6,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace ClaudeMascot
 {
@@ -14,6 +16,8 @@ namespace ClaudeMascot
     internal static class AppWindow
     {
         private const int MostSteps = 12;
+        private const int LongestHandoverMs = 10000;
+        private const int FocusMs = 300;
 
         // Finds the closest program above this one that has a window
         // Input: none
@@ -86,8 +90,13 @@ namespace ClaudeMascot
         public static bool Open(Status status)
         {
             bool isRight;
-            bool isShown = Show(status.App, status.Folder, out isRight);
+            bool isShown;
 
+            if (HasTwin(status) && AskEditor(status))
+            {
+                return true;
+            }
+            isShown = Show(status.App, status.Folder, out isRight);
             // An editor opens the link in the window in front, so in a wrong window
             // it would start a second copy of the session.
             if (status.Link == "" || (status.Link.StartsWith(SessionLink.EditorLink, StringComparison.Ordinal) && !isRight))
@@ -95,6 +104,78 @@ namespace ClaudeMascot
                 return isShown;
             }
             return Start(status.Link) || isShown;
+        }
+
+        // Tells whether several windows of the program have the folder name of a session
+        // in their title, such as two clones of one project
+        // Input: status of the session
+        // Output: boolean
+        private static bool HasTwin(Status status)
+        {
+            return status.Folder != "" && ListWindows().Count(window => window.Value == status.App && IsNamed(window.Key, status.Folder)) > 1;
+        }
+
+        // Starts the editor of a session with its folder: the editor then shows the
+        // window that has this folder open. The session follows in the background.
+        // Input: status of the session
+        // Output: false when the program is no known editor or the folder is gone
+        private static bool AskEditor(Status status)
+        {
+            ProcessStartInfo start;
+            Process handover;
+
+            try
+            {
+                using (Process editor = Process.GetProcessById(status.App))
+                {
+                    start = new ProcessStartInfo(editor.MainModule.FileName) { UseShellExecute = false };
+                }
+                if (!Directory.Exists(status.Path) || !ClaudeApp.All.Any(app => app.IsEditor && app.IsFile(Path.GetFileName(start.FileName))))
+                {
+                    return false;
+                }
+                start.Arguments = "\"" + Path.GetFullPath(status.Path).TrimEnd('\\') + "\"";
+                // Set in the terminal of an editor, it would start Node instead.
+                start.EnvironmentVariables.Remove("ELECTRON_RUN_AS_NODE");
+                handover = Process.Start(start);
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+            catch (Win32Exception error)
+            {
+                Log.Write(error.ToString());
+                return false;
+            }
+            Task.Run(() => FinishHandover(handover, status));
+            return true;
+        }
+
+        // Opens the session once the editor has brought its window to the front
+        // Input: started editor, which ends when the running one has taken over; status
+        // Output: none
+        private static void FinishHandover(Process handover, Status status)
+        {
+            int front;
+
+            using (handover)
+            {
+                if (status.Link == "" || !handover.WaitForExit(LongestHandoverMs))
+                {
+                    return;
+                }
+            }
+            Thread.Sleep(FocusMs);
+            Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out front);
+            if (front == status.App)
+            {
+                Start(status.Link);
+            }
         }
 
         // Opens Claude in the app used last, or starts an app that has it
@@ -159,7 +240,7 @@ namespace ClaudeMascot
             // The list starts with the window used last. An editor can have one
             // window per folder, and then its title tells them apart.
             List<IntPtr> windows = ListWindows().Where(window => window.Value == process).Select(window => window.Key).ToList();
-            List<IntPtr> named = windows.Where(window => folder != "" && TitleOf(window).IndexOf(folder, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            List<IntPtr> named = windows.Where(window => folder != "" && IsNamed(window, folder)).ToList();
             IntPtr best = named.Concat(windows).FirstOrDefault();
 
             isRight = named.Count == 1 || windows.Count == 1;
@@ -194,6 +275,14 @@ namespace ClaudeMascot
                 return true;
             }, IntPtr.Zero);
             return windows;
+        }
+
+        // Tells whether the title of a window has the name of a folder
+        // Input: window, folder
+        // Output: boolean
+        private static bool IsNamed(IntPtr window, string folder)
+        {
+            return TitleOf(window).IndexOf(folder, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         // Reads the title of a window
