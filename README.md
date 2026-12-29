@@ -25,8 +25,10 @@ doing on this PC.
 - Every busy session has its own mascot, 5 at most. The hat tells the project, and
   a project keeps its hat: crown, top hat, Santa hat, chef hat, woolly hat, each in
   two colours. After 10 projects they repeat. The Santa hat is for December only; in
-  other months it is a straw hat. The idle mascot wears none. If there are more
-  sessions, waiting ones come first, then errors, finished and working ones.
+  other months it is a straw hat. The idle mascot wears none. Two projects whose folders
+  have the same name get a hat each, and their labels show the folder around them, such
+  as "clone-1/my-app". If there are more sessions, waiting ones come first, then errors,
+  finished and working ones.
 - Every running agent is a small mascot beside its session. After 4 a number
   shows how many more there are.
 - What an agent wears tells which one it is, and it keeps that while it runs:

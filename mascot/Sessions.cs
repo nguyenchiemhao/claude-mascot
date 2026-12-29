@@ -78,10 +78,13 @@ namespace ClaudeMascot
         // Whole path of the project, empty when unknown
         public string Path = "";
 
+        // Folder around the project, only when another project has the same folder name
+        public string Parent = "";
+
         // Folder as the user reads it
         public string Name
         {
-            get { return IsCloud ? Folder + " (cloud)" : Folder; }
+            get { return (Parent == "" ? "" : Parent + "/") + (IsCloud ? Folder + " (cloud)" : Folder); }
         }
 
         // Link that opens the session in its app, empty when there is none
@@ -350,7 +353,7 @@ namespace ClaudeMascot
             session.Id = hook.Session;
             session.Folder = hook.Folder;
             session.Path = hook.Path;
-            session.Look = HatOf(hook.Folder);
+            session.Look = HatOf(hook.Folder, hook.Path);
             session.IsHidden &= hook.Name != "UserPromptSubmit";
             session.App = hook.App;
             session.Link = SessionLink.For(hook.Host, hook.HostSession, hook.Session);
@@ -555,7 +558,7 @@ namespace ClaudeMascot
         // Describes a session without its outdated news
         // Input: session, current time
         // Output: status
-        private static Status StatusOf(Session session, DateTime now)
+        private Status StatusOf(Session session, DateTime now)
         {
             TimeSpan time = (session.StoppedAt ?? now) - session.StartedAt;
             bool isParty = session.Mood == Mood.Done && time >= LongWork;
@@ -579,6 +582,7 @@ namespace ClaudeMascot
                 IsParty = isParty && mood == Mood.Done,
                 Session = session.Id,
                 Folder = session.Folder,
+                Parent = CountTwins(session.Path) > 1 ? ParentOf(session.Path) : "",
                 Path = session.Path,
                 Look = session.Look,
                 App = session.App,
@@ -863,15 +867,50 @@ namespace ClaudeMascot
         }
 
         // Finds the look of a project; a new one gets the look that is used least
-        // Input: folder
+        // Input: folder name, whole path or empty when unknown
         // Output: look
-        private int HatOf(string folder)
+        private int HatOf(string folder, string path)
         {
-            if (!hats.ContainsKey(folder))
+            string key = path == "" ? folder : KeyOf(path);
+            int look;
+
+            if (!hats.TryGetValue(key, out look))
             {
-                hats.Add(folder, Enumerable.Range(0, SessionLooks).OrderBy(look => hats.Values.Count(used => used == look)).First());
+                // The first project with a name shares its hat with cloud sessions of that name.
+                look = path != "" && CountTwins(path) == 0
+                    ? HatOf(folder, "")
+                    : Enumerable.Range(0, SessionLooks).OrderBy(free => hats.Values.Count(used => used == free)).First();
+                hats.Add(key, look);
             }
-            return hats[folder];
+            return look;
+        }
+
+        // Counts the known projects whose folder has the same name as this one
+        // Input: whole path or empty
+        // Output: number, with the project itself once it is known
+        private int CountTwins(string path)
+        {
+            string ending = "\\" + HookEvent.LastPart(path).ToLowerInvariant();
+
+            return path == "" ? 0 : hats.Keys.Count(key => key.EndsWith(ending, StringComparison.Ordinal));
+        }
+
+        // Finds the name of the folder around a project
+        // Input: path
+        // Output: name, empty when there is none
+        private static string ParentOf(string path)
+        {
+            string trimmed = path.TrimEnd('\\', '/');
+
+            return HookEvent.LastPart(trimmed.Substring(0, trimmed.Length - HookEvent.LastPart(trimmed).Length));
+        }
+
+        // Writes a path in one way, because Windows allows several
+        // Input: path
+        // Output: path
+        private static string KeyOf(string path)
+        {
+            return path.Replace('/', '\\').TrimEnd('\\').ToLowerInvariant();
         }
 
         // Tells whether a session has a reason to be on the taskbar

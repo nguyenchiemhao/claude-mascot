@@ -46,6 +46,7 @@ namespace ClaudeMascot
             CheckClaudeApps();
             CheckCloud();
             CheckHiding();
+            CheckTwins();
             CheckHandback();
             CheckSky();
             CheckCloudOverSun();
@@ -360,6 +361,42 @@ namespace ClaudeMascot
             Equal("the session stays for its agent", "web-shop 1", status.Folder + " " + status.RunningAgents);
             send(7, "PostToolUse", "\t");
             Equal("it works on after the agent", Mood.Working, Current(sessions, Start.AddSeconds(8)).Mood);
+        }
+
+        // Tells two projects apart whose folders have the same name
+        // Input: none
+        // Output: none
+        private static void CheckTwins()
+        {
+            Sessions sessions = new Sessions();
+            Sessions restarted = new Sessions();
+            long order = 0;
+            Action<Sessions, string, string> work = (all, id, path) =>
+            {
+                HookEvent hook = Create("UserPromptSubmit", "", "", "", id, ++order);
+
+                hook.Path = path;
+                hook.Folder = "shop";
+                all.Apply(hook, Start.AddSeconds(order));
+            };
+            Func<Sessions, string> names = all => string.Join(" ", all.Visible(Start.AddSeconds(order), 9).Select(status => status.Name));
+            Func<Sessions, string> looks = all => string.Join(" ", all.Visible(Start.AddSeconds(order), 9).Select(status => status.Look));
+
+            // Saved before hats belonged to paths
+            sessions.Restore("{\"Hats\":{\"other\":0,\"shop\":1},\"All\":{}}", (app, since) => true);
+            work(sessions, "a", @"D:\v2\shop");
+            Equal("a single project keeps its short name", "shop", names(sessions));
+            Equal("a known project keeps its hat", "1", looks(sessions));
+            work(sessions, "b", "d:/v2/shop/");
+            Equal("one folder in two spellings", "shop shop, 1 1", names(sessions) + ", " + looks(sessions));
+            work(sessions, "c", @"D:\v3\shop");
+            Equal("projects with the same folder name", "v2/shop v2/shop v3/shop", names(sessions));
+            Equal("their hats", "1 1 2", looks(sessions));
+            work(sessions, "d", @"D:\");
+            Equal("a whole drive", 4, sessions.Visible(Start.AddSeconds(order), 9).Count);
+            sessions.Hide("d");
+            restarted.Restore(sessions.ToText(), (app, since) => true);
+            Equal("the same after a restart", "v2/shop v2/shop v3/shop, 1 1 2", names(restarted) + ", " + looks(restarted));
         }
 
         // Hides a session until the user writes to it again
