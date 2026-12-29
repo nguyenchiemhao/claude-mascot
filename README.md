@@ -40,6 +40,12 @@ doing on this PC.
   and piles up; at 85% it sways and the mascot sweats, so it is a good time for a new
   session. Claude Code sums up long sessions by itself, at about 367,000 tokens unless you
   have changed that. For a model with 200,000 tokens choose "Full at 170k" in the tray menu.
+- A small cloud shows how much is left of the limits of your account, in percent: the
+  shorter one of the 5-hour and the weekly limit. It turns grey below 50, rains below 20,
+  and shows a clock while you wait for a limit to end. Each account has its own edge color
+  and one cloud: over the first mascot that uses it, or in the sky when none does. Rest the
+  mouse on the cloud to read both limits; the tray menu shows them with the time they are
+  from. The cloud floats a little. See [where the numbers come from](#usage).
 - While tests run, the mascot shakes a test tube, and after a push to Git it waves a green
   flag for 6 seconds. A push that was rejected or had nothing to send gets no flag.
 - What an agent holds tells what it does: a magnifying glass for reading and
@@ -134,6 +140,7 @@ doing on this PC.
   - Free time: by the hour, or always the same rest.
   - Coming and leaving: turn each of the six ways on or off. With none, mascots just appear.
   - Paper pile: how many tokens make it full (170k, 370k or 950k), or off.
+  - Usage: show the cloud always, below 50%, or off.
   - Break reminder: after 90 minutes, or off.
   - Hotkey: Ctrl+Alt+J, Ctrl+Alt+M, Ctrl+Shift+F12 or off. A message tells you when
     another app already has it.
@@ -226,7 +233,8 @@ the conversation from the end of the session log. Prompts, commands and results 
 passed on. Only these are saved: the open sessions
 (id, link, path of the folder, tool names, times, size of the conversation), the hats of your projects, the totals of the day,
 your settings and the place on the taskbar. Nothing leaves the PC, with
-two exceptions. With Cloud sessions on, the mascot listens to your channel at ntfy.sh,
+three exceptions. For the usage cloud, Claude Code itself asks Anthropic for your numbers
+(see [Usage](#usage)). With Cloud sessions on, the mascot listens to your channel at ntfy.sh,
 which sees your IP address. And if you choose Auto or a city under Weather, the mascot asks
 [Open-Meteo.com](https://open-meteo.com) for its weather every 30 minutes. That
 request holds only the place of the city, but shows your IP address. Auto gets the
@@ -235,6 +243,20 @@ about 10 km before it sends it. The place is not saved. The service is
 free for non-commercial use, and its data is under CC BY 4.0.
 
 The saved files are in `%LOCALAPPDATA%\ClaudeMascot`. Without a running mascot it ends at once.
+
+### Usage
+
+The mascot does not touch your sign-in. It reads two files that are already on the PC:
+
+- Claude Code keeps the last numbers of its account in `.claude.json` in your user folder.
+  While its sessions work, the mascot runs `claude -p /usage` every 10 minutes, so that
+  Claude Code renews them; after a limit it asks within a minute. The command starts no turn and uses
+  nothing of your limits.
+- The Claude desktop app writes the numbers of its account to `plan-usage-history.json` every
+  15 minutes while it runs, without the time of the reset.
+
+Both files are not documented, so an update of Claude can make a cloud disappear. Numbers
+older than 24 hours are not shown. The mascot saves none of them.
 
 ### Uninstall
 

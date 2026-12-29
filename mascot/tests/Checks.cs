@@ -66,6 +66,7 @@ namespace ClaudeMascot
             CheckSteps();
             CheckPaperPile();
             CheckLimits();
+            CheckUsage();
             CheckCommands();
             CheckFistBump();
             CheckSide();
@@ -458,6 +459,78 @@ namespace ClaudeMascot
             sessions.Apply(Create("PermissionRequest", "Bash", "", "c", "s", 7), Start.AddHours(1));
             sessions.Apply(Create("StopFailure", "", "", "c", "s", 8), Start.AddHours(1));
             Equal("nobody waits any more", Mood.Working, Current(sessions, Start.AddHours(1)).Mood);
+        }
+
+        // Reads how much of its limits an account has used, and finds a mascot to show it
+        // Input: none
+        // Output: none
+        private static void CheckUsage()
+        {
+            DateTime read = new DateTime(2026, 12, 29, 9, 0, 0, DateTimeKind.Utc);
+            Func<string, string> login = parts => "{\"oauthAccount\":{\"accountUuid\":\"a1\",\"organizationUuid\":\"o1\",\"organizationName\":\"Acme\"}" + parts + "}";
+            Func<string, string, string> saved = (account, five) => ",\"cachedUsageUtilization\":{\"fetchedAtMs\":1798534800000,\"accountUuid\":\"" + account + "\",\"utilization\":{\"five_hour\":" + five + ",\"seven_day\":{\"utilization\":22,\"resets_at\":\"2027-01-01T11:00:00+00:00\"}}}";
+            Usage work = Usage.FromLogin(login(saved("a1", "{\"utilization\":27.4,\"resets_at\":\"2026-12-29T11:20:00+00:00\"}")));
+            Usage full = Usage.FromLogin(login(saved("a1", "{\"utilization\":100,\"resets_at\":\"2026-12-29T11:20:00+00:00\"}")));
+            Usage fresh = Usage.FromLogin(login(saved("a1", "{\"utilization\":0,\"resets_at\":null}")));
+            List<Usage> app = Usage.FromDesktop("{\"version\":2,\"samples\":[{\"t\":1798530000000,\"org\":\"o2\",\"u\":{\"fh\":39,\"sd\":37}},{\"t\":1798534800000,\"org\":\"o2\",\"u\":{\"fh\":30,\"sd\":88}},{\"t\":1798534000000,\"org\":\"o3\",\"u\":{\"fh\":1}}]}");
+            string evening = new DateTime(2026, 12, 29, 11, 20, 0, DateTimeKind.Utc).ToLocalTime().ToString("HH:mm");
+            List<Status> shown;
+            HookEvent hook = Create("Stop", "", "", "", "s", 1);
+            Sessions sessions = new Sessions();
+            Settings settings = new Settings();
+
+            if (work == null || full == null || fresh == null || app.Count == 0)
+            {
+                Equal("usage is read", true, false);
+                return;
+            }
+            Equal("account", "o1 Acme", work.Org + " " + work.Name);
+            Equal("time of the news", read, work.ReadAt);
+            Equal("what is left", 73, work.LeftAt(read));
+            Equal("in words", "Acme: 73% left until " + evening + ", week 78%", work.Describe(read));
+            Equal("a new window", 78, work.LeftAt(read.AddHours(3)));
+            Equal("nothing left", 0, full.LeftAt(read));
+            Equal("waits in words", "Acme: limit reached, back at " + evening, full.Describe(read));
+            Equal("nothing used", 78, fresh.LeftAt(read));
+            Equal("not signed in", null, Usage.FromLogin("{}"));
+            Equal("news of another account", null, Usage.FromLogin(login(saved("a9", "{\"utilization\":27}"))));
+            Equal("no news", null, Usage.FromLogin(login("")));
+            Equal("damaged", null, Usage.FromLogin("{\"oauthAccount\":"));
+            Equal("an address is not a name", "Claude Code", Usage.FromLogin(login(saved("a1", "null")).Replace("Acme", "me@example.com's Organization")).Name);
+            Equal("a long name is cut", "Example Company fo\u2026", Usage.FromLogin(login(saved("a1", "null")).Replace("Acme", "Example Company for Everything")).Name);
+            Equal("always", true, settings.IsUsageShown(73));
+            settings.Usage.Value = "Below 50%";
+            Equal("not low", false, settings.IsUsageShown(50));
+            Equal("low", true, settings.IsUsageShown(49));
+
+            Equal("each organization of the app", 2, app.Count);
+            Equal("the week can be shorter", 12, app.Single(usage => usage.Org == "o2").LeftAt(read));
+            Equal("no time in the app", "Claude app: 70% left, week 12%", app.Single(usage => usage.Org == "o2").Describe(read));
+            Equal("after five hours", 12, app.Single(usage => usage.Org == "o2").LeftAt(read.AddHours(6)));
+            Equal("damaged history", 0, Usage.FromDesktop("[").Count);
+            Equal("old news is no news", 0, Usage.Merge(app, read.AddHours(30)).Count);
+            app.Add(work);
+            app.Add(new Usage { Org = "o1", Name = "Old", ReadAt = read.AddHours(-1) });
+            Equal("the latest of each, in order", "Acme, Claude app, Claude app", string.Join(", ", Usage.Merge(app, read).Select(usage => usage.Name)));
+
+            app = Usage.Merge(app, read);
+            shown = new List<Status> { new Status { Folder = "a", IsLetter = true }, new Status { Folder = "b", App = Sessions.CloudApp }, new Status { Folder = "c" }, new Status { Folder = "d" }, new Status { Folder = "e", Org = "o2" } };
+            Equal("the rest stays in the sky", "o3", string.Join(" ", Usage.Settle(shown, app, "o1").Select(usage => usage.Org)));
+            Equal("one mascot for each account", "- - o1 - o2", string.Join(" ", shown.Select(status => status.Usage == null ? "-" : status.Usage.Org)));
+            Equal("alone in the sky", 3, Usage.Settle(new List<Status> { new Status() }, app, "o1").Count);
+
+            hook.Org = "o2";
+            Equal("the hook tells it", "o2", HookEvent.FromText(hook.ToText()).Org);
+            sessions.Apply(hook, Start);
+            Equal("the session knows it", "o2", Current(sessions, Start).Org);
+            Equal("another account", DateTime.MinValue, sessions.LoginUsedAt);
+            sessions.Apply(Create("StopFailure", "", "", "", "t", 2), Start);
+            Equal("the account of Claude Code", Start, sessions.LoginUsedAt);
+            Equal("no limit", DateTime.MinValue, sessions.LoginStoppedAt);
+            hook = Create("StopFailure", "", "", "a", "t", 3);
+            hook.Limit = "limit reached";
+            sessions.Apply(hook, Start.AddSeconds(1));
+            Equal("a limit", Start.AddSeconds(1), sessions.LoginStoppedAt);
         }
 
         // Tells two projects apart whose folders have the same name

@@ -34,6 +34,7 @@ namespace ClaudeMascot
                 {
                     menu.Items.RemoveAt(0);
                 }
+                window.DescribeUsages().ForEach(text => menu.Items.Insert(0, new ToolStripMenuItem(text.Replace("&", "&&")) { Enabled = false }));
                 InsertSessions(menu, window.ListSessions(), window);
                 FillFocus(focus, window);
                 autoStart.Checked = AutoStart.IsEnabled();

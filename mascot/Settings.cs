@@ -65,6 +65,14 @@ namespace ClaudeMascot
         // Claude Code sums up a session at about 367k tokens, or earlier in a small model.
         public readonly Setting PaperPile = new Setting("Paper pile", "Full at 370k", "Full at 170k", "Full at 370k", "Full at 950k", "Off");
 
+        // Tells whether to draw the usage of an account
+        // Input: percent left
+        // Output: boolean
+        public bool IsUsageShown(int left)
+        {
+            return Usage.Value == "Always" || (Usage.Value != "Off" && left < 50);
+        }
+
         // Gets how mascots may come and leave
         public Way[] ChosenWays
         {
@@ -79,6 +87,7 @@ namespace ClaudeMascot
             return PaperPile.Value == "Off" ? 0 : Math.Min(1, tokens / (1000f * int.Parse(PaperPile.Value.Substring("Full at ".Length).TrimEnd('k'), CultureInfo.InvariantCulture)));
         }
 
+        public readonly Setting Usage = new Setting("Usage", "Always", "Always", "Below 50%", "Off");
         public readonly Setting Weather = new Setting("Weather", Sky.BySeason, Sky.BySeason, Sky.Auto, "Rain", "Snow", "Hanoi", "Da Nang", "Ho Chi Minh City", "Singapore", "Tokyo", "London", "New York", Sky.Off);
 
         public const string NoBreak = "Off";
@@ -117,7 +126,7 @@ namespace ClaudeMascot
         // Lists the settings in the order of the menu
         public Setting[] All
         {
-            get { return new[] { Side, Size, Sound, Cheer, Volume, Rest, Ways, PaperPile, Weather, Break, Hotkey, Cloud }; }
+            get { return new[] { Side, Size, Sound, Cheer, Volume, Rest, Ways, PaperPile, Usage, Weather, Break, Hotkey, Cloud }; }
         }
 
         // Gets the size, 1 for 100%

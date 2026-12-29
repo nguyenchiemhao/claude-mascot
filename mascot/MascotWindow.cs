@@ -37,6 +37,11 @@ namespace ClaudeMascot
         private static readonly string CloudFile = Path.Combine(Log.Folder, "cloud.txt");
         private static readonly TimeSpan LateNews = TimeSpan.FromMinutes(1);
         private readonly Sessions sessions = new Sessions();
+        private readonly UsageWatcher usageWatcher = new UsageWatcher();
+        // Clouds of this frame and of the last one, with their middle in the picture and
+        // their text
+        private List<Tuple<PointF, string>> clouds = new List<Tuple<PointF, string>>();
+        private List<Tuple<PointF, string>> lastClouds = new List<Tuple<PointF, string>>();
         private readonly Habits habits = new Habits(new Random());
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly Timer timer = new Timer { Interval = AwakeFrameMs };
@@ -629,6 +634,9 @@ namespace ClaudeMascot
             Point position = new Point(left, area.Bottom - size.Height);
             bool isAsleep = false;
             float x = Settings.IsLeft ? rowWidth : width;
+            float skyLeft = Settings.IsLeft ? 0 : width - skyWidth;
+            List<Usage> usages = CurrentUsages();
+            List<Usage> free = Usage.Settle(shown, usages.Where(usage => Settings.IsUsageShown(usage.LeftAt(DateTime.UtcNow))).ToList(), usageWatcher.Login);
             Gear gear = sky.Gear;
             bool isBreakDue = breaks.IsDue && !IsFocusOn && Settings.Break.Value != Settings.NoBreak;
             // A mascot that waits for the user goes on waving.
@@ -640,6 +648,8 @@ namespace ClaudeMascot
             frameWidth = width;
             frameRight = x;
             bubbles.Clear();
+            lastClouds = clouds;
+            clouds = new List<Tuple<PointF, string>>();
             if (shown.Count > 1 || shown[0].Mood != Mood.Idle || shown[0].Agents.Count > 0)
             {
                 lastBusy = seconds;
@@ -652,6 +662,7 @@ namespace ClaudeMascot
                     {
                         x -= MascotArt.WidthOf(status);
                         isAsleep = DrawSession(graphics, status, new PointF(position.X + x * scale, position.Y), x, scale, seconds, gear, status == reminder);
+                        DrawUsage(graphics, status, usages, x, scale, seconds);
                         AddBubble(x + MascotArt.Width / 2f, status.Lift, status.IsLetter || IsFocusOn ? "" : status.News);
                         AddBubble(x + MascotArt.Width / 2f, 0, status == reminder ? MascotArt.Describe(breaks.Worked) + " of work. Take a break!" : "");
                     }
@@ -663,13 +674,66 @@ namespace ClaudeMascot
                     CatArt.Draw(graphics, seconds - lastBusy, sky.Season, width - LeastWidth, seconds < strokedUntil);
                     graphics.ResetTransform();
                     graphics.ScaleTransform(scale, scale);
+                    if (!sky.IsWanted)
+                    {
+                        DrawFreeUsages(graphics, free, usages, skyLeft, skyWidth, seconds, 20);
+                    }
                     DrawText(graphics);
                 }
                 Native.Present(Handle, picture, position);
             }
             position.X += Settings.IsLeft ? 0 : (int)((width - skyWidth) * scale);
-            sky.ShowFrame(position, (int)Math.Ceiling(skyWidth * scale), scale, seconds);
-            timer.Interval = isAsleep && shown.Count == 1 && !sky.IsWanted ? AsleepFrameMs : AwakeFrameMs;
+            sky.ShowFrame(position, (int)Math.Ceiling(skyWidth * scale), scale, seconds, graphics => DrawFreeUsages(graphics, free, usages, skyLeft, skyWidth, seconds, SkyArt.Height));
+            timer.Interval = isAsleep && shown.Count == 1 && !sky.IsWanted && usages.Count == 0 ? AsleepFrameMs : AwakeFrameMs;
+        }
+
+        // Gets the usages when the user wants to see them
+        // Input: none
+        // Output: usages
+        private List<Usage> CurrentUsages()
+        {
+            return Settings.Usage.Value == "Off" ? new List<Usage>() : usageWatcher.Current(DateTime.UtcNow, sessions.LoginUsedAt, sessions.LoginStoppedAt);
+        }
+
+        // Draws the usage over the head of a mascot, unless it is on its way or waves its flag
+        // Input: graphics, status, all usages, place in the picture, scale, time
+        // Output: none
+        private void DrawUsage(Graphics graphics, Status status, List<Usage> usages, float x, float scale, double seconds)
+        {
+            PointF place = new PointF(x + UsageArt.OverHead.X, UsageArt.OverHead.Y);
+
+            if (status.Usage == null || status.Coming < 1 || status.Leaving > 0 || status.IsPushed)
+            {
+                return;
+            }
+            graphics.ResetTransform();
+            graphics.ScaleTransform(scale, scale);
+            UsageArt.Draw(graphics, place, status.Usage.LeftAt(DateTime.UtcNow), usages.IndexOf(status.Usage), seconds);
+            clouds.Add(Tuple.Create(place, status.Usage.Describe(DateTime.UtcNow)));
+        }
+
+        // Draws the usages of accounts without a mascot in the sky
+        // Input: graphics, these usages, all usages, place and width of the sky in the
+        // picture, time, height of the graphics above the mascots
+        // Output: none
+        private void DrawFreeUsages(Graphics graphics, List<Usage> free, List<Usage> usages, float left, float width, double seconds, float above)
+        {
+            PointF place;
+
+            for (int i = 0; i < free.Count; i++)
+            {
+                place = UsageArt.InSky(i, free.Count, width, seconds);
+                UsageArt.Draw(graphics, sky.IsWanted ? place : new PointF(left + place.X, place.Y - above), free[i].LeftAt(DateTime.UtcNow), usages.IndexOf(free[i]), seconds);
+                clouds.Add(Tuple.Create(new PointF(left + place.X, place.Y - above), free[i].Describe(DateTime.UtcNow)));
+            }
+        }
+
+        // Describes the usages for the menu
+        // Input: none
+        // Output: one text for each account
+        public List<string> DescribeUsages()
+        {
+            return CurrentUsages().Select(usage => usage.Describe(DateTime.UtcNow) + " (" + usage.ReadAt.ToLocalTime().ToString("HH:mm") + ")").ToList();
         }
 
         // Draws one session: its mascot with the agents on the right
@@ -778,10 +842,17 @@ namespace ClaudeMascot
             float middle;
             Status status = FindUnderMouse(out agent, out middle);
             string text;
+            float mouseX = (Cursor.Position.X - framePosition.X) / frameScale;
+            float mouseY = (Cursor.Position.Y - framePosition.Y) / frameScale;
+            Tuple<PointF, string> cloud = lastClouds.FirstOrDefault(item => Math.Abs(item.Item1.X - mouseX) <= UsageArt.HalfWidth && Math.Abs(item.Item1.Y - mouseY) <= UsageArt.HalfHeight);
 
             if (status == null)
             {
-                if (clock.Elapsed.TotalSeconds < noticeUntil)
+                if (cloud != null)
+                {
+                    MascotArt.DrawBubble(graphics, cloud.Item2, cloud.Item1.X, frameWidth, 0);
+                }
+                else if (clock.Elapsed.TotalSeconds < noticeUntil)
                 {
                     MascotArt.DrawBubble(graphics, notice, frameRight - MascotArt.Width / 2f, frameWidth, 0);
                 }

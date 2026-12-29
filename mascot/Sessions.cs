@@ -178,6 +178,12 @@ namespace ClaudeMascot
             }
         }
 
+        // Organization that pays for it, empty for the one that Claude Code is signed in to
+        public string Org = "";
+
+        // Usage of that organization that floats over this mascot, or null
+        public Usage Usage;
+
         // Word about the usage limit that has stopped it, empty when none has
         public string Limit = "";
 
@@ -252,6 +258,7 @@ namespace ClaudeMascot
             public DateTime? PushedAt;
             public int Context;
             public string Limit = "";
+            public string Org = "";
 
             // When it says goodbye, null before the rest after its work
             [ScriptIgnore]
@@ -327,6 +334,11 @@ namespace ClaudeMascot
 
         // Ways to come and leave that the user likes
         public Way[] Ways = ((Way[])Enum.GetValues(typeof(Way))).Where(way => way != Way.None).ToArray();
+
+        // Last time that the account which Claude Code is signed in to was used, and stopped
+        // by a limit
+        public DateTime LoginUsedAt = DateTime.MinValue;
+        public DateTime LoginStoppedAt = DateTime.MinValue;
 
         // Totals of the current day
         public Day Today = new Day();
@@ -433,6 +445,12 @@ namespace ClaudeMascot
             session.Look = HatOf(hook.Folder, hook.Path);
             session.IsHidden &= hook.Name != "UserPromptSubmit";
             session.App = hook.App;
+            session.Org = hook.Org;
+            if (hook.Org == "" && hook.App != CloudApp)
+            {
+                LoginUsedAt = now;
+                LoginStoppedAt = hook.Limit != "" ? now : LoginStoppedAt;
+            }
             session.Link = SessionLink.For(hook.Host, hook.HostSession, hook.Session);
             FollowAgents(session, hook, now);
             FollowTools(session, hook, now);
@@ -724,6 +742,7 @@ namespace ClaudeMascot
                 Context = session.Context,
                 IsPushed = now - session.PushedAt < FlagTime,
                 Limit = session.Limit,
+                Org = session.Org,
                 Session = session.Id,
                 Folder = session.Folder,
                 Parent = CountTwins(session.Path) > 1 ? ParentOf(session.Path) : "",

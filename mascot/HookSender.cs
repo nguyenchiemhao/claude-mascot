@@ -36,6 +36,7 @@ namespace ClaudeMascot
                     hook.App = AppWindow.FindOwner();
                     hook.Host = ReadVariable("CLAUDE_CODE_ENTRYPOINT");
                     hook.HostSession = ReadVariable("CLAUDE_CODE_HOST_SESSION_ID");
+                    hook.Org = ReadOrg(hook.Host);
                     // The log of an agent is another file, and its memory is not shown.
                     if (hook.Agent == "" && (hook.Name == "PostToolUse" || hook.Name == "Stop" || hook.Name == "UserPromptSubmit"))
                     {
@@ -54,6 +55,17 @@ namespace ClaudeMascot
             {
                 Log.Write(error.ToString());
             }
+        }
+
+        // Finds the organization that pays for the session
+        // Input: kind of app that runs it
+        // Output: id, empty for the one that Claude Code is signed in to, "?" when unknown
+        private static string ReadOrg(string host)
+        {
+            string org = ReadVariable("CLAUDE_CODE_ORGANIZATION_UUID");
+
+            // The desktop app and other configuration folders have a sign-in of their own.
+            return org == "" && (host == "claude-desktop" || ReadVariable("CLAUDE_CONFIG_DIR") != "") ? "?" : org;
         }
 
         // Reads what Claude Code tells its hooks beside the JSON

@@ -89,9 +89,10 @@ namespace ClaudeMascot
         }
 
         // Draws the sky over the picture of the mascots
-        // Input: place and size of that picture, scale, time in seconds
+        // Input: place and size of that picture, scale, time in seconds, what else to draw
+        // in the units of the sky
         // Output: none
-        public void ShowFrame(Point corner, int width, float scale, double seconds)
+        public void ShowFrame(Point corner, int width, float scale, double seconds, Action<Graphics> drawMore)
         {
             int above = (int)Math.Ceiling(SkyArt.Height * scale);
             int height = above + (int)Math.Ceiling(MascotArt.Height * scale);
@@ -111,6 +112,7 @@ namespace ClaudeMascot
                 {
                     graphics.ScaleTransform(scale, scale);
                     SkyArt.Draw(graphics, width / scale, height / scale, Now(), seconds);
+                    drawMore(graphics);
                 }
                 Native.Present(Handle, picture, new Point(corner.X, corner.Y - above));
             }
