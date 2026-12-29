@@ -488,6 +488,8 @@ namespace ClaudeMascot
             Equal("time of the news", read, work.ReadAt);
             Equal("what is left", 73, work.LeftAt(read));
             Equal("in words", "Acme: 73% left until " + evening + ", week 78%", work.Describe(read));
+            Equal("in short", "Acme: 73%, week 78%", work.Title(read));
+            Equal("waits in short", "Acme: back at " + evening, full.Title(read));
             Equal("a new window", 78, work.LeftAt(read.AddHours(3)));
             Equal("nothing left", 0, full.LeftAt(read));
             Equal("waits in words", "Acme: limit reached, back at " + evening, full.Describe(read));
@@ -497,7 +499,7 @@ namespace ClaudeMascot
             Equal("no news", null, Usage.FromLogin(login("")));
             Equal("damaged", null, Usage.FromLogin("{\"oauthAccount\":"));
             Equal("an address is not a name", "Claude Code", Usage.FromLogin(login(saved("a1", "null")).Replace("Acme", "me@example.com's Organization")).Name);
-            Equal("a long name is cut", "Example Company fo\u2026", Usage.FromLogin(login(saved("a1", "null")).Replace("Acme", "Example Company for Everything")).Name);
+            Equal("the first word is enough", "Example", Usage.FromLogin(login(saved("a1", "null")).Replace("Acme", "Example Company for Everything")).Name);
             Equal("always", true, settings.IsUsageShown(73));
             settings.Usage.Value = "Below 50%";
             Equal("not low", false, settings.IsUsageShown(50));
@@ -506,6 +508,7 @@ namespace ClaudeMascot
             Equal("each organization of the app", 2, app.Count);
             Equal("the week can be shorter", 12, app.Single(usage => usage.Org == "o2").LeftAt(read));
             Equal("no time in the app", "Claude app: 70% left, week 12%", app.Single(usage => usage.Org == "o2").Describe(read));
+            Equal("no time to come back", "Claude app: limit reached", new Usage { Name = "Claude app", FiveHours = 100, ReadAt = read }.Title(read));
             Equal("after five hours", 12, app.Single(usage => usage.Org == "o2").LeftAt(read.AddHours(6)));
             Equal("damaged history", 0, Usage.FromDesktop("[").Count);
             Equal("old news is no news", 0, Usage.Merge(app, read.AddHours(30)).Count);

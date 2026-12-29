@@ -709,7 +709,7 @@ namespace ClaudeMascot
             graphics.ResetTransform();
             graphics.ScaleTransform(scale, scale);
             UsageArt.Draw(graphics, place, status.Usage.LeftAt(DateTime.UtcNow), usages.IndexOf(status.Usage), seconds);
-            clouds.Add(Tuple.Create(place, status.Usage.Describe(DateTime.UtcNow)));
+            clouds.Add(Tuple.Create(place, status.Usage.Title(DateTime.UtcNow)));
         }
 
         // Draws the usages of accounts without a mascot in the sky
@@ -724,7 +724,7 @@ namespace ClaudeMascot
             {
                 place = UsageArt.InSky(i, free.Count, width, seconds);
                 UsageArt.Draw(graphics, sky.IsWanted ? place : new PointF(left + place.X, place.Y - above), free[i].LeftAt(DateTime.UtcNow), usages.IndexOf(free[i]), seconds);
-                clouds.Add(Tuple.Create(new PointF(left + place.X, place.Y - above), free[i].Describe(DateTime.UtcNow)));
+                clouds.Add(Tuple.Create(new PointF(left + place.X, place.Y - above), free[i].Title(DateTime.UtcNow)));
             }
         }
 

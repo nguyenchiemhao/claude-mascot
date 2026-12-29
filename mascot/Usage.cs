@@ -9,7 +9,6 @@ namespace ClaudeMascot
     // How much of its limits one account has used, in percent.
     internal class Usage
     {
-        private const int LongestName = 18;
         private static readonly TimeSpan Outdated = TimeSpan.FromHours(24);
         private static readonly TimeSpan ShortWindow = TimeSpan.FromHours(5);
         private static readonly TimeSpan LongWindow = TimeSpan.FromDays(7);
@@ -50,6 +49,20 @@ namespace ClaudeMascot
             return Name + ": " + hours + "% left" + (FiveHoursEnd > now ? " until " + TimeOf(FiveHoursEnd.Value, false) : "") + ", week " + week + "%";
         }
 
+        // Names the account and its numbers in a few words
+        // Input: current time
+        // Output: text
+        public string Title(DateTime now)
+        {
+            DateTime? end = LeftOf(Week, WeekEnd, LongWindow, now) == 0 ? WeekEnd : FiveHoursEnd;
+
+            if (LeftAt(now) == 0)
+            {
+                return Name + ": " + (end == null ? "limit reached" : "back at " + TimeOf(end.Value, end == WeekEnd));
+            }
+            return Name + ": " + LeftOf(FiveHours, FiveHoursEnd, ShortWindow, now) + "%, week " + LeftOf(Week, WeekEnd, LongWindow, now) + "%";
+        }
+
         // Works out what is left of one limit, which is new after its end
         // Input: used percent, end or null, longest time until then, current time
         // Output: percent
@@ -86,8 +99,9 @@ namespace ClaudeMascot
             return new Usage
             {
                 Org = HookEvent.Read(account, "organizationUuid"),
-                // The organization of a single person has the mail address in its name.
-                Name = name == "" || name.Contains("@") ? "Claude Code" : name.Length > LongestName ? name.Substring(0, LongestName) + "\u2026" : name,
+                // The organization of a single person has the mail address in its name. The
+                // first word of other names is enough to know them.
+                Name = name == "" || name.Contains("@") ? "Claude Code" : name.Trim().Split(' ')[0],
                 FiveHours = Number(PartOf(limits, "five_hour"), "utilization"),
                 Week = Number(PartOf(limits, "seven_day"), "utilization"),
                 FiveHoursEnd = EndOf(PartOf(limits, "five_hour")),

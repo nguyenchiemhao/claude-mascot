@@ -44,8 +44,8 @@ doing on this PC.
   shorter one of the 5-hour and the weekly limit. It turns grey below 50, rains below 20,
   and shows a clock while you wait for a limit to end. Each account has its own edge color
   and one cloud: over the first mascot that uses it, or in the sky when none does. Rest the
-  mouse on the cloud to read both limits; the tray menu shows them with the time they are
-  from. The cloud floats a little. See [where the numbers come from](#usage).
+  mouse on the cloud to read both limits, like "Acme: 73%, week 78%"; the tray menu also tells
+  when the 5 hours end and what time the numbers are from. The cloud floats a little. See [where the numbers come from](#usage).
 - While tests run, the mascot shakes a test tube, and after a push to Git it waves a green
   flag for 6 seconds. A push that was rejected or had nothing to send gets no flag.
 - What an agent holds tells what it does: a magnifying glass for reading and
