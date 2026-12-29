@@ -1,7 +1,8 @@
 #!/bin/bash
 # Setup script of a Claude Code cloud environment. It adds hooks that tell the Claude
 # Mascot on your computer, through ntfy.sh, what each cloud session does: name of the
-# event, session id, tool name and project folder. Prompts, code and answers stay out.
+# event, session id, tool name, project folder, id and type of an agent. Prompts, code
+# and answers stay out.
 # The environment must allow the domain ntfy.sh.
 # Input: none
 # Output: always success, so that a session starts without the mascot too
@@ -14,11 +15,16 @@ QUIET_SECONDS = 15 * 60
 
 
 # Tells whether an event is news. ntfy.sh takes 250 messages a day, so tool calls count
-# only when a question starts or ends, or when there was no news for a while.
+# only when a question starts or ends, when work goes on after its end, or when there
+# was no news for a while. The session and each agent have a file of their own.
 # Input: event name, tool, file with the tool that waits for the user
 # Output: boolean; the file is updated
 def is_news(name, tool, state):
     waiting = open(state).read() if os.path.exists(state) else None
+    if name in ('Stop', 'StopFailure', 'SubagentStop') or tool == 'SubagentHandback':
+        if waiting is not None:
+            os.remove(state)
+        return name != 'PreToolUse'
     if name in ('PreToolUse', 'PermissionRequest'):
         if waiting == tool:
             return False
@@ -45,8 +51,11 @@ def main():
     folder = os.environ.get('CLAUDE_PROJECT_DIR') or hook.get('cwd', '')
     name = hook['hook_event_name']
     tool = hook.get('tool_name', '')
-    if session and is_news(name, tool, '/tmp/claude-mascot-' + session):
-        text = '\t'.join(['1', str(order), name, session, tool, os.path.basename(folder.rstrip('/')) or 'cloud'])
+    agent = hook.get('agent_id', '')
+    if session and is_news(name, tool, '/tmp/claude-mascot-' + session + '-' + agent):
+        # ntfy.sh cuts empty fields off the end, so the folder comes last.
+        fields = ['2', str(order), name, session, tool, agent, hook.get('agent_type', ''), os.path.basename(folder.rstrip('/')) or 'cloud']
+        text = '\t'.join(field.replace('\t', ' ') for field in fields)
         subprocess.run(['curl', '-fsS', '-m', '10', '--retry', '2', '-o', '/dev/null', '--data-raw', text, 'https://ntfy.sh/' + TOPIC], check=True)
 
 
@@ -60,7 +69,7 @@ HOOK
 python3 - <<'SETUP' || true
 import json, os
 
-EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd']
+EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SubagentStart', 'SubagentStop', 'SessionEnd']
 path = os.path.expanduser('~/.claude/settings.json')
 command = 'python3 ' + os.path.expanduser('~/.claude/claude-mascot.py')
 settings = {}

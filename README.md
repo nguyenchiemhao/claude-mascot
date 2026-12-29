@@ -232,14 +232,17 @@ in the cloud environment adds hooks there, which send news through
 What to know:
 
 - **What is sent:** the name of the event, the session id, the name of a tool at times,
-  and the project folder. Prompts, code, questions and answers are not sent.
+  the id and type of an agent, and the project folder. Prompts, code, questions and answers are not sent.
 - **The channel is like a password.** Its name is in the script. Whoever knows it can
   read this news and send false news, so keep the script out of repositories. For a new
   channel, exit the mascot, delete `cloud.txt` in `%LOCALAPPDATA%\ClaudeMascot`, start it
   and do the setup again.
 - ntfy.sh takes 250 messages a day from one address and keeps them for 12 hours. To save
-  messages, cloud mascots do not show their tools and agents.
+  messages, cloud mascots and their agents always type, whatever tool they use.
 - Ordinary chats on claude.ai have no hooks, so they cannot be shown.
+
+After an update of the mascot that changes the script, copy it again and replace the old
+one in the environment. Old scripts still work, but the first one does not report agents.
 
 ## After moving or renaming the folder
 

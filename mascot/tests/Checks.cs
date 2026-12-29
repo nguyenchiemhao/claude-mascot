@@ -327,6 +327,41 @@ namespace ClaudeMascot
             Equal("no app at all", "", choose(new string[0], none));
         }
 
+        // Shows the agents of a cloud session, also after its own turn
+        // Input: function that wraps a message like the channel does
+        // Output: none
+        private static void CheckCloudAgents(Func<string, string> wrap)
+        {
+            Sessions sessions = new Sessions();
+            Func<int, string, string, string> write = (second, name, agent) => wrap("2\t17672256" + second.ToString("00") + "000000000\t" + name + "\tcse_1\t\t" + agent + "\tweb-shop");
+            Action<int, string, string> send = (second, name, agent) =>
+            {
+                CloudNews news = CloudNews.FromJson(write(second, name, agent));
+
+                Equal("read " + name, true, news != null);
+                if (news != null)
+                {
+                    sessions.Apply(news.Hook, Start.AddSeconds(second));
+                }
+            };
+            Status status;
+
+            Equal("strange agent", null, CloudNews.FromJson(write(1, "SubagentStart", "a/b\tExplore")));
+            Equal("agent without a type", null, CloudNews.FromJson(write(1, "SubagentStart", "a1")));
+            send(1, "UserPromptSubmit", "\t");
+            send(2, "SubagentStart", "a1\tExplore");
+            send(3, "SubagentStart", "a2\tPlan");
+            status = Current(sessions, Start.AddSeconds(4));
+            Equal("cloud agents", "Explore Plan", string.Join(" ", status.Agents.Select(agent => agent.Name)));
+            Equal("cloud agent types", true, status.Agents.Count > 0 && status.Agents.All(agent => agent.Work == Work.Type));
+            send(5, "SubagentStop", "a1\tExplore");
+            send(6, "Stop", "\t");
+            status = Current(sessions, Start.AddMinutes(10));
+            Equal("the session stays for its agent", "web-shop 1", status.Folder + " " + status.RunningAgents);
+            send(7, "PostToolUse", "\t");
+            Equal("it works on after the agent", Mood.Working, Current(sessions, Start.AddSeconds(8)).Mood);
+        }
+
         // Hides a session until the user writes to it again
         // Input: none
         // Output: none
@@ -371,7 +406,7 @@ namespace ClaudeMascot
             Equal("no news in a sign of life", null, CloudNews.FromJson("{\"id\":\"a\",\"time\":1767225600,\"event\":\"keepalive\"}"));
             Equal("no news in nonsense", null, CloudNews.FromJson("<html>"));
             Equal("no news in a list", null, CloudNews.FromJson("[1]"));
-            Equal("other version", true, isRefused(start.Replace("1\t176", "2\t176")));
+            Equal("other version", true, isRefused(start.Replace("1\t176", "3\t176")));
             Equal("unknown event", true, isRefused(start.Replace("UserPromptSubmit", "Format")));
             Equal("strange session", true, isRefused(start.Replace("cse_", "cse_/../")));
             Equal("missing field", true, isRefused("1\t1767225600000000100\tStop\tcse_013dvZZ\t"));
@@ -399,6 +434,7 @@ namespace ClaudeMascot
             Equal("cloud session after a restart", true, Current(restarted, Start.AddMinutes(23)).IsCloud);
             sessions.Apply(CloudNews.FromJson(wrap(start.Replace("0100\t", "0300\t").Replace("UserPromptSubmit", "Stop"))).Hook, Start.AddMinutes(24));
             Equal("cloud session is done", Mood.Done, Current(sessions, Start.AddMinutes(24)).Mood);
+            CheckCloudAgents(wrap);
             sessions.Apply(Create("UserPromptSubmit", "", "", "", "local", 1), Start.AddMinutes(25));
             sessions.ForgetCloud();
             Equal("only cloud sessions are forgotten", "app", string.Join(" ", sessions.List(Start.AddMinutes(25), (app, since) => true).Select(item => item.Name)));

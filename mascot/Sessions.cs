@@ -587,7 +587,7 @@ namespace ClaudeMascot
                 Agents = session.Agents.Values
                     .Where(agent => IsPresent(agent, now))
                     .OrderBy(agent => agent.Look)
-                    .Select(agent => new AgentStatus { Look = agent.Look, Work = WorkOf(agent, now), Size = SizeOf(agent, now), Name = agent.Name, Time = (agent.DoneAt ?? now) - agent.StartedAt })
+                    .Select(agent => new AgentStatus { Look = agent.Look, Work = session.App == CloudApp && agent.IsRunning ? Work.Type : WorkOf(agent, now), Size = SizeOf(agent, now), Name = agent.Name, Time = (agent.DoneAt ?? now) - agent.StartedAt })
                     .ToList(),
             };
         }
