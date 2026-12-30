@@ -949,9 +949,9 @@ namespace ClaudeMascot
             using (Brush wool = new SolidBrush(Color.FromArgb(40, 150, 110)))
             using (Pen line = new Pen(Ink, 2.5f))
             {
-                graphics.FillRectangle(wool, 14, top + 4, 13, 24);
-                graphics.FillRectangle(Brushes.White, 14, top + 18, 13, 4);
-                graphics.DrawRectangle(line, 14, top + 4, 13, 24);
+                graphics.FillRectangle(wool, 14, top + 4, 13, 16);
+                graphics.FillRectangle(Brushes.White, 14, top + 13, 13, 4);
+                graphics.DrawRectangle(line, 14, top + 4, 13, 16);
                 graphics.FillRectangle(wool, -39, top, 78, 10);
                 graphics.DrawRectangle(line, -39, top, 78, 10);
             }

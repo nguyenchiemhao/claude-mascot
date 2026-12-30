@@ -3,7 +3,7 @@
 The Claude mascot sits on the Windows taskbar and shows what Claude Code is
 doing on this PC.
 
-![Three sessions greet each other, one asks a question, two finish together and chat over a coffee](docs/images/demo.gif)
+![Three sessions greet each other, one asks a question, two finish together and chat over a coffee, while small clouds show what is left of the usage limits](docs/images/demo.gif)
 
 | Claude | Mascot |
 | --- | --- |
@@ -13,10 +13,10 @@ doing on this PC.
 | has waited for you for 2 minutes | jumps and waves both arms |
 | runs one command for over 10 minutes | scratches its head; it may hang, or just be slow |
 | has finished | jumps for joy for 6 seconds; two neighbours that finish together clap hands |
-| hits an API error | shakes with crossed eyes for 20 seconds, then waves and leaves |
+| hits an API error | shakes with a worried face for 20 seconds, then waves and leaves |
 | does nothing | rests as the hour suggests: coffee in the morning, the beach or fishing by day, music in the evening, sleep from 22:00 to 5:00 |
 
-![What the mascot does while Claude works, asks, finishes or fails](docs/images/work.png)
+![What the mascot does while Claude works, asks, finishes or fails, with a face for each](docs/images/work.png)
 
 ![Free time: coffee, beach, music, sleep, fishing, a chat between sessions and the visiting cat](docs/images/free-time.png)
 
