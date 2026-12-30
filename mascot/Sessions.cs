@@ -261,6 +261,9 @@ namespace ClaudeMascot
             // Commands and other tasks that go on after the turn
             public List<BackgroundTask> Tasks = new List<BackgroundTask>();
 
+            // Number of these tasks as an older version has saved it, only to read it
+            public int BackgroundTasks;
+
             [ScriptIgnore]
             public DateTime? PushedAt;
             public int Context;
@@ -400,6 +403,11 @@ namespace ClaudeMascot
             hats = state.Hats;
             accounts = state.Accounts ?? accounts;
             all = state.All.Where(item => isOpen(item.Value.App, item.Value.LastNews)).ToDictionary(item => item.Key, item => item.Value);
+            foreach (Session session in all.Values.Where(session => session.BackgroundTasks > 0))
+            {
+                session.Tasks = Enumerable.Range(1, session.BackgroundTasks).Select(i => new BackgroundTask { StartedAt = session.Since }).ToList();
+                session.BackgroundTasks = 0;
+            }
         }
 
         // Lists all open sessions, those that need the user first

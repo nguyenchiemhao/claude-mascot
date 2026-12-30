@@ -498,6 +498,10 @@ namespace ClaudeMascot
             Equal("time in the background", TimeSpan.FromSeconds(140), Current(sessions, Start.AddSeconds(200)).Time);
             restarted.Restore(sessions.ToText(), (program, time) => true);
             Equal("also after a restart", Mood.Working, Current(restarted, Start.AddSeconds(200)).Mood);
+            restarted = new Sessions();
+            restarted.Restore(System.Text.RegularExpressions.Regex.Replace(sessions.ToText(), "\"BackgroundTasks\":0|\"Tasks\":\\[[^\\]]*\\]", match => match.Value[1] == 'T' ? "\"BackgroundTasks\":2" : "\"Old\":0"), (program, time) => true);
+            status = Current(restarted, Start.AddSeconds(200));
+            Equal("saved by the version before", "Working 2 00:02:20", status.Mood + " " + status.BackgroundTasks.Count + " " + status.Time);
             restarted.See(item => false, (program, time) => false);
             Equal("its app has closed", 0, restarted.List(Start.AddSeconds(200), (program, time) => true).Single().BackgroundTasks.Count);
 
