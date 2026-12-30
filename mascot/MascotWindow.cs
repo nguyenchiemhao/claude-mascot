@@ -715,7 +715,7 @@ namespace ClaudeMascot
             }
             graphics.ResetTransform();
             graphics.ScaleTransform(scale, scale);
-            UsageArt.Draw(graphics, place, status.Usage.LeftAt(DateTime.UtcNow), usages.IndexOf(status.Usage), seconds);
+            UsageArt.Draw(graphics, place, status.Usage.LeftAt(DateTime.UtcNow), status.Usage.GloomAt(DateTime.UtcNow), usages.IndexOf(status.Usage), seconds);
             clouds.Add(Tuple.Create(place, status.Usage.Title(DateTime.UtcNow)));
         }
 
@@ -730,7 +730,7 @@ namespace ClaudeMascot
             for (int i = 0; i < free.Count; i++)
             {
                 place = UsageArt.InSky(i, free.Count, width, seconds);
-                UsageArt.Draw(graphics, sky.IsWanted ? place : new PointF(left + place.X, place.Y - above), free[i].LeftAt(DateTime.UtcNow), usages.IndexOf(free[i]), seconds);
+                UsageArt.Draw(graphics, sky.IsWanted ? place : new PointF(left + place.X, place.Y - above), free[i].LeftAt(DateTime.UtcNow), free[i].GloomAt(DateTime.UtcNow), usages.IndexOf(free[i]), seconds);
                 clouds.Add(Tuple.Create(new PointF(left + place.X, place.Y - above), free[i].Title(DateTime.UtcNow)));
             }
         }
@@ -977,11 +977,7 @@ namespace ClaudeMascot
             {
                 text += ", " + status.RunningAgents + (status.RunningAgents == 1 ? " agent" : " agents");
             }
-            if (status.BackgroundTasks > 0)
-            {
-                text += ", " + status.BackgroundTasks + (status.BackgroundTasks == 1 ? " background task" : " background tasks");
-            }
-            return text + ", " + MascotArt.Describe(status.Time) + (status.IsStuck ? ", stuck?" : "") + (Settings.FillOf(status.Context) > 0 ? ", memory " + (int)(100 * Settings.FillOf(status.Context)) + "%" : "");
+            return text + ", " + (status.BackgroundTasks.Count > 0 ? BackgroundTask.Describe(status.BackgroundTasks, DateTime.UtcNow) : MascotArt.Describe(status.Time)) + (status.IsStuck ? ", stuck?" : "") + (Settings.FillOf(status.Context) > 0 ? ", memory " + (int)(100 * Settings.FillOf(status.Context)) + "%" : "");
         }
 
         // Gets the scale of the screen

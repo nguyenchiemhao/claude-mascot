@@ -31,6 +31,7 @@ namespace ClaudeMascot
         Think,
         Test,
         Flag,
+        Watch,
     }
 
     // Decides what the mascot does, including how it spends its free time.
@@ -181,6 +182,8 @@ namespace ClaudeMascot
                     return Pose.Write;
                 case Work.Test:
                     return Pose.Test;
+                case Work.Watch:
+                    return Pose.Watch;
                 default:
                     return Pose.Type;
             }

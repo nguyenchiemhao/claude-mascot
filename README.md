@@ -46,6 +46,10 @@ doing on this PC.
   and one cloud: over the first mascot that uses it, or in the sky when none does. Rest the
   mouse on the cloud to read both limits, like "sam: 73%, week 78%"; the tray menu also tells
   when the 5 hours end and what time the numbers are from. The cloud floats a little. See [where the numbers come from](#usage).
+- When the work of the last hour would use up the 5 hours before they end, the cloud turns grey
+  early, and dark grey in the last hour before that. The mouse then reads "sam: 73%, out ~15:40,
+  week 78%". This is a rough guess: it needs numbers over at least 8 minutes, does not look at
+  the weekly limit, and goes away when the numbers are older than 30 minutes.
 - The face tells how it goes: focused at work, a raised brow while Claude thinks or
   searches, big eyes when it waits for you, a smile after work and stars in the eyes after
   long work or a push. It worries after an error, cries at a usage limit, looks worn out when the
@@ -54,8 +58,10 @@ doing on this PC.
 - While tests run, the mascot shakes a test tube, and after a push to Git it waves a green
   flag for 6 seconds. A push that was rejected or had nothing to send gets no flag.
 - When Claude ends its turn while commands still run in the background, its mascot is glad
-  for a moment, then goes on typing until they end. Rest the mouse on it to read "my-app, 1
-  background task, 3m 10s". This also counts a server that you let run. If you stop a task
+  for a moment, then goes on typing until they end. Rest the mouse on it to read "my-app, Run
+  the import, 3m 10s". When only servers or watchers are left, like `npm run dev`, it sits by a small
+  server with blinking lamps instead, and that time does not count as work of the day. The mascot knows
+  the common commands, and descriptions like "Start the dev server"; others look like work. If you stop a task
   yourself, the mascot learns of it at the end of the next turn. Cloud sessions do not tell this.
 - What an agent holds tells what it does: a magnifying glass for reading and
   searching, a keyboard for commands and other tools, paper and pencil for
@@ -237,10 +243,11 @@ Each hook starts `ClaudeMascot.exe --hook` in the background. It passes on the e
 session, tool, agent and folder name to the mascot on this PC, and the text of a
 question to you and of the steps of the work, which are shown but never saved. When a usage limit stops
 Claude, it passes on the time of the reset, which is saved. Of a
-command it only passes on whether it runs tests or has pushed to Git. It reads the size of
+command it only passes on whether it runs tests, has pushed to Git or is a server, and for one in the
+background its description, which is never saved. It reads the size of
 the conversation from the end of the session log. Prompts, commands and results are not
 passed on. Only these are saved: the open sessions
-(id, link, path of the folder, tool names, times, size of the conversation, id of the paying organization), the hats of your projects, the names of your accounts, the totals of the day,
+(id, link, path of the folder, tool names, times, ids of background tasks, size of the conversation, id of the paying organization), the hats of your projects, the names of your accounts, the totals of the day,
 your settings and the place on the taskbar. Nothing leaves the PC, with
 three exceptions. For the usage cloud, Claude Code itself asks Anthropic for your numbers
 (see [Usage](#usage)). With Cloud sessions on, the mascot listens to your channel at ntfy.sh,
@@ -262,7 +269,8 @@ The mascot does not touch your sign-in. It reads two files that are already on t
   Claude Code renews them; after a limit it asks within a minute. The command starts no turn and uses
   nothing of your limits.
 - The Claude desktop app writes the numbers of its account to `plan-usage-history.json` every
-  15 minutes while it runs, without the time of the reset.
+  15 minutes while it runs, without the time of the reset. A forecast for it assumes that the 5 hours
+  began with their first number, so it can warn although they end a little sooner.
 
 Both files are not documented, so an update of Claude can make a cloud disappear. Numbers
 older than 24 hours are not shown. The mascot saves none of them. The name on a cloud is the

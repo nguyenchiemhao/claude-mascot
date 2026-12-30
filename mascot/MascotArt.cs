@@ -181,6 +181,13 @@ namespace ClaudeMascot
                 case Pose.Test:
                     DrawWork(graphics, stance, Work.Test, time);
                     break;
+                case Pose.Watch:
+                    stance.HasLegs = false;
+                    stance.Squash = 0.97f + Wave(time, 4) * 0.015f;
+                    stance.Gaze = new PointF(time % 11 < 8 ? 1 : gaze.X, 0.3f);
+                    DrawFigure(graphics, stance);
+                    DrawServer(graphics, time);
+                    break;
                 case Pose.Flag:
                     stance.RightArm = -40 + Wave(time, 0.9) * 6;
                     stance.LeftArm = -30;
@@ -677,6 +684,29 @@ namespace ClaudeMascot
                 }
             }
             graphics.Restore(state);
+        }
+
+        // Draws a small server whose lamps blink
+        // Input: graphics, time
+        // Output: none
+        private static void DrawServer(Graphics graphics, double time)
+        {
+            bool isLit;
+
+            using (Pen line = new Pen(Ink, 2.5f) { LineJoin = LineJoin.Round })
+            using (Brush box = new SolidBrush(Color.FromArgb(92, 104, 124)))
+            using (Brush lamp = new SolidBrush(Color.FromArgb(90, 230, 120)))
+            using (Brush dark = new SolidBrush(Color.FromArgb(50, 90, 66)))
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    isLit = i == 0 || Wave(time + i * 0.7, 1.1 + i * 0.6) > -0.2f;
+                    graphics.FillRectangle(box, 33, -15 * (i + 1), 27, 15);
+                    graphics.DrawRectangle(line, 33, -15 * (i + 1), 27, 15);
+                    graphics.FillEllipse(isLit ? lamp : dark, 37, -15 * i - 11, 7, 7);
+                    graphics.DrawLine(line, 48, -15 * i - 7.5f, 56, -15 * i - 7.5f);
+                }
+            }
         }
 
         // Draws a flag that flies in the right hand

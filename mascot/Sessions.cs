@@ -26,6 +26,7 @@ namespace ClaudeMascot
         Rest,
         Bye,
         Test,
+        Watch,
     }
 
     // How a mascot comes to its place or leaves it
@@ -182,7 +183,7 @@ namespace ClaudeMascot
         public string Org = "";
 
         // Commands and other tasks that go on without Claude
-        public int BackgroundTasks = 0;
+        public List<BackgroundTask> BackgroundTasks = new List<BackgroundTask>();
 
         // Usage of that organization that floats over this mascot, or null
         public Usage Usage;
@@ -258,7 +259,7 @@ namespace ClaudeMascot
             public Steps Steps = new Steps();
 
             // Commands and other tasks that go on after the turn
-            public int BackgroundTasks;
+            public List<BackgroundTask> Tasks = new List<BackgroundTask>();
 
             [ScriptIgnore]
             public DateTime? PushedAt;
@@ -487,10 +488,7 @@ namespace ClaudeMascot
             {
                 return null;
             }
-            if (hook.BackgroundTasks >= 0 || isCut)
-            {
-                session.BackgroundTasks = Math.Max(0, hook.BackgroundTasks);
-            }
+            FollowTasks(session, hook, isCut, now);
             FollowQuestion(session, hook);
             mood = MoodAfter(hook, session);
             if (!wasShown && (HasRunningAgents(session, now) || (mood ?? Mood.Idle) != Mood.Idle))
@@ -551,9 +549,9 @@ namespace ClaudeMascot
             Session seen;
 
             // Without its app nothing goes on, and nobody tells.
-            foreach (Session session in all.Values.Where(session => session.BackgroundTasks > 0 && !isOpen(session.App, session.LastNews)))
+            foreach (Session session in all.Values.Where(session => session.Tasks.Count > 0 && !isOpen(session.App, session.LastNews)))
             {
-                session.BackgroundTasks = 0;
+                session.Tasks.Clear();
             }
             if (!all.Values.Any(session => session.IsUnseen))
             {
@@ -641,7 +639,7 @@ namespace ClaudeMascot
         // Output: none
         private void FollowLeisure(DateTime now)
         {
-            List<Session> resting = all.Values.Where(session => !session.IsHidden && session.Mood == Mood.Done && now >= RestStart(session, now) && session.BackgroundTasks == 0 && !HasRunningAgents(session, now)).ToList();
+            List<Session> resting = all.Values.Where(session => !session.IsHidden && session.Mood == Mood.Done && now >= RestStart(session, now) && session.Tasks.Count == 0 && !HasRunningAgents(session, now)).ToList();
             bool isJoined = false;
 
             foreach (Session session in all.Values.Where(session => session.Mood == Mood.Failed && now >= RestStart(session, now) && !HasRunningAgents(session, now)))
@@ -755,12 +753,13 @@ namespace ClaudeMascot
             DateTime newsSince = mood == Mood.Waiting ? session.WaitingSince : mood == Mood.Idle ? restStart : session.Since;
             Leisure leisure = LeisureOf(session, now);
             // Claude has ended its turn, but commands go on; it reports back after them.
-            bool isInBackground = session.Mood == Mood.Done && mood == Mood.Idle && session.BackgroundTasks > 0;
+            bool isInBackground = session.Mood == Mood.Done && mood == Mood.Idle && session.Tasks.Count > 0;
+            Work work = session.App == CloudApp || isInBackground ? Work.Type : WorkWith(session.Tool, session.RunningTools > 0, now - session.ToolNews);
 
             return new Status
             {
                 Mood = isInBackground ? Mood.Working : mood,
-                BackgroundTasks = isInBackground ? session.BackgroundTasks : 0,
+                BackgroundTasks = isInBackground ? session.Tasks : new List<BackgroundTask>(),
                 Question = QuestionOf(session, mood, now),
                 IsNew = now - newsSince <= NewsTime,
                 Leisure = leisure,
@@ -770,8 +769,9 @@ namespace ClaudeMascot
                 Leaving = leisure == Leisure.Bye ? LeavingBefore(session.LeaveAt.Value + ByeTime - now) : 0,
                 IsUrgent = mood == Mood.Waiting && now - session.WaitingSince >= Patience,
                 IsStuck = IsStuck(session, now),
-                // The cloud reports only the tools that ask the user something.
-                Work = session.App == CloudApp || isInBackground ? Work.Type : WorkWith(session.Tool, session.RunningTools > 0, now - session.ToolNews),
+                // The cloud reports only the tools that ask the user something. A server needs
+                // no work, only an eye on it.
+                Work = isInBackground && session.Tasks.All(task => task.IsServer) ? Work.Watch : work,
                 IsParty = isParty && mood == Mood.Done,
                 Steps = session.Steps.Count,
                 StepsDone = session.Steps.CountDone,
@@ -787,13 +787,32 @@ namespace ClaudeMascot
                 Look = session.Look,
                 App = session.App,
                 Link = session.Link,
-                Time = isInBackground ? now - session.Since : time,
+                Time = isInBackground ? now - session.Tasks.Min(task => task.StartedAt) : time,
                 Agents = session.Agents.Values
                     .Where(agent => IsPresent(agent, now))
                     .OrderBy(agent => agent.Look)
                     .Select(agent => new AgentStatus { Look = agent.Look, Work = session.App == CloudApp && agent.IsRunning ? Work.Type : WorkOf(agent, now), Way = WayAt(agent.IsRunning ? agent.ArrivedAt : agent.DoneAt, session.Number + agent.Look + 1), Coming = ComingAfter(now - agent.ArrivedAt), Leaving = agent.IsRunning ? 0 : LeavingBefore(LeaveTime - (now - agent.DoneAt.Value)), Name = agent.Name, Time = (agent.DoneAt ?? now) - agent.StartedAt })
                     .ToList(),
             };
+        }
+
+        // Follows what goes on in the background. The end of a turn tells all tasks, and the
+        // start of one tells only that one.
+        // Input: session, event, whether the user has ended the work, current time
+        // Output: none
+        private static void FollowTasks(Session session, HookEvent hook, bool isCut, DateTime now)
+        {
+            List<BackgroundTask> told = isCut ? new List<BackgroundTask>() : hook.BackgroundTasks;
+
+            if (told == null)
+            {
+                return;
+            }
+            foreach (BackgroundTask task in told)
+            {
+                task.StartedAt = session.Tasks.Where(known => known.Id == task.Id).Select(known => known.StartedAt).DefaultIfEmpty(now).First();
+            }
+            session.Tasks = hook.Name == "PostToolUse" ? session.Tasks.Concat(told).ToList() : told;
         }
 
         // Follows the list of steps. A finished one goes with the next message.
@@ -885,7 +904,7 @@ namespace ClaudeMascot
                 {
                     Today.Waited += now - from;
                 }
-                else if (status.Mood == Mood.Working || status.RunningAgents > 0)
+                else if ((status.Mood == Mood.Working && status.Work != Work.Watch) || status.RunningAgents > 0)
                 {
                     Today.Worked += now - from;
                 }

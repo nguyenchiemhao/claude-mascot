@@ -80,6 +80,7 @@ namespace ClaudeMascot
                 case Work.Search:
                     return Face.Curious;
                 case Work.Rest:
+                case Work.Watch:
                     return Face.Calm;
                 case Work.Bye:
                     return Face.Glad;

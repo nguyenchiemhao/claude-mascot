@@ -12,6 +12,12 @@ namespace ClaudeMascot
         private static readonly TimeSpan Outdated = TimeSpan.FromHours(24);
         private static readonly TimeSpan ShortWindow = TimeSpan.FromHours(5);
         private static readonly TimeSpan LongWindow = TimeSpan.FromDays(7);
+        private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan Recent = TimeSpan.FromHours(1);
+        private static readonly TimeSpan LeastSpan = TimeSpan.FromMinutes(8);
+        private static readonly TimeSpan Rounding = TimeSpan.FromMinutes(5);
+        private const int Half = 50;
+        private const int Little = 20;
         private static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         // Organization that pays; the same person can have several
@@ -25,12 +31,67 @@ namespace ClaudeMascot
         public DateTime? WeekEnd;
         public DateTime ReadAt;
 
+        // When the 5 hours are used up if the work goes on like this, null when they last
+        // until their end
+        public DateTime? RunsOutAt;
+
         // Tells how much is left before a limit stops the work
         // Input: current time
         // Output: percent of the shorter limit, 0 when one is reached
         public int LeftAt(DateTime now)
         {
             return Math.Min(LeftOf(FiveHours, FiveHoursEnd, ShortWindow, now), LeftOf(Week, WeekEnd, LongWindow, now));
+        }
+
+        // Tells when the work will stop, as long as the numbers are fresh
+        // Input: current time
+        // Output: time, null when nothing is to fear or known
+        public DateTime? ForecastAt(DateTime now)
+        {
+            return RunsOutAt > now && now - ReadAt <= Fresh && LeftAt(now) > 0 ? RunsOutAt : null;
+        }
+
+        // Tells how dark the cloud is
+        // Input: current time
+        // Output: 0 for a white one to 3 for the one of a reached limit
+        public int GloomAt(DateTime now)
+        {
+            int left = LeftAt(now);
+            DateTime? end = ForecastAt(now);
+
+            if (left == 0)
+            {
+                return 3;
+            }
+            if (left < Little || end - now <= Recent)
+            {
+                return 2;
+            }
+            return left < Half || end != null ? 1 : 0;
+        }
+
+        // Works out from the last hour when the 5 hours will be used up
+        // Input: usages of one account, oldest first
+        // Output: time, null when they last until their end or too little is known
+        public static DateTime? Forecast(List<Usage> samples)
+        {
+            // The number only falls when new hours begin.
+            List<Usage> window = samples.Skip(Enumerable.Range(1, Math.Max(0, samples.Count - 1)).LastOrDefault(i => samples[i].FiveHours < samples[i - 1].FiveHours)).ToList();
+            Usage last = window.LastOrDefault();
+            Usage first;
+            DateTime end;
+            double hours;
+
+            window.RemoveAll(sample => last.ReadAt - sample.ReadAt > ShortWindow);
+            first = window.FirstOrDefault(sample => last.ReadAt - sample.ReadAt <= Recent);
+            if (last == null || last.ReadAt - first.ReadAt < LeastSpan || last.FiveHours <= first.FiveHours || last.FiveHours >= 100)
+            {
+                return null;
+            }
+            // The app does not tell the end, but the hours began before their first use.
+            end = last.FiveHoursEnd ?? window.First(sample => sample.FiveHours > 0).ReadAt + ShortWindow;
+            hours = (100 - last.FiveHours) * (last.ReadAt - first.ReadAt).TotalHours / (last.FiveHours - first.FiveHours);
+            return hours < (end - last.ReadAt).TotalHours ? last.ReadAt.AddHours(hours) : (DateTime?)null;
         }
 
         // Describes both limits
@@ -46,7 +107,7 @@ namespace ClaudeMascot
             {
                 return Name + ": limit reached" + (end == null ? "" : ", back at " + TimeOf(end.Value, week == 0));
             }
-            return Name + ": " + hours + "% left" + (FiveHoursEnd > now ? " until " + TimeOf(FiveHoursEnd.Value, false) : "") + ", week " + week + "%";
+            return Name + ": " + hours + "% left" + (FiveHoursEnd > now ? " until " + TimeOf(FiveHoursEnd.Value, false) : "") + (ForecastAt(now) == null ? "" : ", out at about " + TimeOf(Rounded(RunsOutAt.Value), false)) + ", week " + week + "%";
         }
 
         // Names the account and its numbers in a few words
@@ -60,7 +121,7 @@ namespace ClaudeMascot
             {
                 return Name + ": " + (end == null ? "limit reached" : "back at " + TimeOf(end.Value, end == WeekEnd));
             }
-            return Name + ": " + LeftOf(FiveHours, FiveHoursEnd, ShortWindow, now) + "%, week " + LeftOf(Week, WeekEnd, LongWindow, now) + "%";
+            return Name + ": " + LeftOf(FiveHours, FiveHoursEnd, ShortWindow, now) + "%" + (ForecastAt(now) == null ? "" : ", out ~" + TimeOf(Rounded(RunsOutAt.Value), false)) + ", week " + LeftOf(Week, WeekEnd, LongWindow, now) + "%";
         }
 
         // Works out what is left of one limit, which is new after its end
@@ -69,6 +130,14 @@ namespace ClaudeMascot
         private int LeftOf(double used, DateTime? end, TimeSpan window, DateTime now)
         {
             return now >= (end ?? ReadAt + window) ? 100 : Math.Max(0, Math.Min(100, 100 - (int)Math.Round(used)));
+        }
+
+        // Rounds a time, because a forecast is not exact
+        // Input: time
+        // Output: time
+        private static DateTime Rounded(DateTime time)
+        {
+            return new DateTime((time.Ticks + Rounding.Ticks / 2) / Rounding.Ticks * Rounding.Ticks, time.Kind);
         }
 
         // Writes a time as the user reads it
@@ -125,9 +194,18 @@ namespace ClaudeMascot
 
             return samples.OfType<Dictionary<string, object>>()
                 .GroupBy(sample => HookEvent.Read(sample, "org"))
-                .Select(group => group.OrderBy(sample => Number(sample, "t")).Last())
-                .Select(sample => new Usage { Org = HookEvent.Read(sample, "org"), Name = "Claude app", FiveHours = Number(PartOf(sample, "u"), "fh"), Week = Number(PartOf(sample, "u"), "sd"), ReadAt = Epoch.AddMilliseconds(Number(sample, "t")) })
+                .Select(group => group.Select(sample => new Usage { Org = HookEvent.Read(sample, "org"), Name = "Claude app", FiveHours = Number(PartOf(sample, "u"), "fh"), Week = Number(PartOf(sample, "u"), "sd"), ReadAt = Epoch.AddMilliseconds(Number(sample, "t")) }).OrderBy(usage => usage.ReadAt).ToList())
+                .Select(all => WithForecast(all))
                 .ToList();
+        }
+
+        // Gives the latest numbers of an account a forecast
+        // Input: usages of one account, oldest first, at least one
+        // Output: the last one
+        public static Usage WithForecast(List<Usage> samples)
+        {
+            samples.Last().RunsOutAt = Forecast(samples);
+            return samples.Last();
         }
 
         // Keeps the latest news of each organization

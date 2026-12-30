@@ -67,6 +67,8 @@ namespace ClaudeMascot
             CheckPaperPile();
             CheckLimits();
             CheckUsage();
+            CheckServers();
+            CheckForecast();
             CheckFaces();
             CheckBackground();
             CheckCommands();
@@ -468,12 +470,12 @@ namespace ClaudeMascot
         // Output: none
         private static void CheckBackground()
         {
-            Func<string, string, int> tasks = (name, list) => HookEvent.FromText(HookEvent.FromJson("{\"hook_event_name\":\"" + name + "\",\"session_id\":\"s\"" + list + "}", 1).ToText()).BackgroundTasks;
+            Func<string, string, int> tasks = (name, list) => HookEvent.FromText(HookEvent.FromJson("{\"hook_event_name\":\"" + name + "\",\"session_id\":\"s\"" + list + "}", 1).ToText()).BackgroundTasks == null ? -1 : HookEvent.FromText(HookEvent.FromJson("{\"hook_event_name\":\"" + name + "\",\"session_id\":\"s\"" + list + "}", 1).ToText()).BackgroundTasks.Count;
             Func<string, int, int, HookEvent> create = (name, order, count) =>
             {
                 HookEvent hook = Create(name, "", "", "", "s", order);
 
-                hook.BackgroundTasks = count;
+                hook.BackgroundTasks = count < 0 ? null : Enumerable.Range(1, count).Select(id => new BackgroundTask { Id = "t" + id }).ToList();
                 return hook;
             };
             Sessions sessions = new Sessions();
@@ -491,13 +493,13 @@ namespace ClaudeMascot
             foreach (int seconds in new[] { 70, 200, 7000 })
             {
                 status = Current(sessions, Start.AddSeconds(seconds));
-                Equal("stays at work " + seconds, "Working Type None 1", status.Mood + " " + status.Work + " " + status.Leisure + " " + status.BackgroundTasks);
+                Equal("stays at work " + seconds, "Working Type None 1", status.Mood + " " + status.Work + " " + status.Leisure + " " + status.BackgroundTasks.Count);
             }
             Equal("time in the background", TimeSpan.FromSeconds(140), Current(sessions, Start.AddSeconds(200)).Time);
             restarted.Restore(sessions.ToText(), (program, time) => true);
             Equal("also after a restart", Mood.Working, Current(restarted, Start.AddSeconds(200)).Mood);
             restarted.See(item => false, (program, time) => false);
-            Equal("its app has closed", 0, restarted.List(Start.AddSeconds(200), (program, time) => true).Single().BackgroundTasks);
+            Equal("its app has closed", 0, restarted.List(Start.AddSeconds(200), (program, time) => true).Single().BackgroundTasks.Count);
 
             sessions.Apply(create("UserPromptSubmit", 3, -1), Start.AddSeconds(300));
             sessions.Apply(create("Stop", 4, 0), Start.AddSeconds(310));
@@ -508,11 +510,119 @@ namespace ClaudeMascot
             sessions.Apply(create("UserPromptSubmit", 5, -1), Start.AddSeconds(400));
             sessions.Apply(create("Stop", 6, 1), Start.AddSeconds(410));
             sessions.Apply(create("SessionEnd", 7, -1), Start.AddSeconds(420));
-            Equal("the session has ended", 0, sessions.Visible(Start.AddSeconds(440), 5).Sum(item => item.BackgroundTasks));
+            Equal("the session has ended", 0, sessions.Visible(Start.AddSeconds(440), 5).Sum(item => item.BackgroundTasks.Count));
             sessions.Apply(create("UserPromptSubmit", 8, -1), Start.AddSeconds(500));
             sessions.Apply(create("Stop", 9, 1), Start.AddSeconds(510));
             sessions.Apply(create("Interrupt", 10, -1), Start.AddSeconds(520));
-            Equal("the user has stopped it", 0, sessions.Visible(Start.AddSeconds(540), 5).Sum(item => item.BackgroundTasks));
+            Equal("the user has stopped it", 0, sessions.Visible(Start.AddSeconds(540), 5).Sum(item => item.BackgroundTasks.Count));
+        }
+
+        // Tells servers from other commands in the background, and names them
+        // Input: none
+        // Output: none
+        private static void CheckServers()
+        {
+            long order = 0;
+            Func<string, string, HookEvent> read = (name, rest) => HookEvent.FromText(HookEvent.FromJson("{\"hook_event_name\":\"" + name + "\",\"session_id\":\"s\",\"cwd\":\"app\"" + rest + "}", ++order).ToText());
+            Func<string, string, string, string> task = (id, command, description) => "{\"id\":\"" + id + "\",\"type\":\"shell\",\"status\":\"running\",\"command\":\"" + command + "\",\"description\":\"" + description + "\"}";
+            Func<string, HookEvent> stop = list => read("Stop", ",\"background_tasks\":[" + list + "]");
+            string server = task("a", "cd web && npm run dev --token=secret", "Start the\\n\\tdev server");
+            string build = task("b", "npm run build", "Build the app");
+            Sessions sessions = new Sessions();
+            Sessions restarted = new Sessions();
+            Habits habits = new Habits(new Random(3));
+            TimeSpan worked;
+            Status status;
+
+            foreach (string command in new[] { "npm run dev", "npm start", "pnpm --filter web dev", "npm --prefix web run dev:api", "PORT=1 yarn serve", "cd x && npx vite --port 3000", "npx next dev", "ng serve", "php artisan serve", "php artisan queue:work", "php -S localhost:80", "python -m http.server 8000", "uvicorn main:app --reload", "python manage.py runserver", "dotnet watch run", "dotnet run", "rails s", "docker compose up", "npx tsc --watch", "tail -f x.log", "./node_modules/.bin/nodemon a.js" })
+            {
+                Equal("a server: " + command, true, Command.IsServer(command, ""));
+            }
+            foreach (string command in new[] { "npm run build", "npm test", "npx vite build", "docker compose up -d", "docker compose up --detach db", "echo npm run dev", "python train.py", "tail -5 x.log", "npm run deploy", "npm install dev", "git commit -m 'npm start'", "sleep 60" })
+            {
+                Equal("no server: " + command, false, Command.IsServer(command, "Build the app"));
+            }
+            Equal("Claude calls it a server", true, Command.IsServer("python -m my.app", "Restart the tool in test mode"));
+            Equal("only a word", false, Command.IsServer("python check.py", "Check the server"));
+
+            Equal("the command itself stays here", false, stop(server).ToText().Contains("secret"));
+            sessions.Apply(read("UserPromptSubmit", ""), Start);
+            sessions.Apply(read("PostToolUse", ",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"npm run dev\",\"description\":\"Start the dev server\"},\"tool_response\":{\"stdout\":\"\",\"backgroundTaskId\":\"a\"}"), Start.AddSeconds(10));
+            Equal("Claude still works", 0, Current(sessions, Start.AddSeconds(11)).BackgroundTasks.Count);
+            sessions.Apply(stop(server + "," + build), Start.AddSeconds(60));
+            status = Current(sessions, Start.AddSeconds(100));
+            Equal("a build is work", Work.Type, status.Work);
+            Equal("both with their time", "Start the dev server 1m 30s, Build the app 40s", BackgroundTask.Describe(status.BackgroundTasks, Start.AddSeconds(100)));
+
+            sessions.Apply(read("UserPromptSubmit", ""), Start.AddSeconds(200));
+            sessions.Apply(stop(server), Start.AddSeconds(210));
+            status = Current(sessions, Start.AddSeconds(310));
+            Equal("only watches", "Working Watch", status.Mood + " " + status.Work);
+            Equal("sits by the server", Pose.Watch, habits.Next(status, 1, 14));
+            Equal("calm", Face.Calm, Faces.For(status, Pose.Watch, false, false, false));
+            Equal("since its start", TimeSpan.FromSeconds(300), status.Time);
+            Equal("alone", "Start the dev server, 5m 00s", BackgroundTask.Describe(status.BackgroundTasks, Start.AddSeconds(310)));
+            sessions.Visible(Start.AddSeconds(310), 5);
+            worked = sessions.Today.Worked;
+            sessions.Visible(Start.AddSeconds(900), 5);
+            Equal("no work of the day", worked, sessions.Today.Worked);
+
+            Equal("the name is not saved", false, sessions.ToText().Contains("dev server"));
+            restarted.Restore(sessions.ToText(), (program, time) => true);
+            status = Current(restarted, Start.AddSeconds(310));
+            Equal("a server after a restart", "Watch server, 5m 00s", status.Work + " " + BackgroundTask.Describe(status.BackgroundTasks, Start.AddSeconds(310)));
+
+            sessions.Apply(stop(string.Join(",", Enumerable.Range(1, 5).Select(id => task("n" + id, "sleep 9", "")))), Start.AddSeconds(1000));
+            Equal("many", "background task 5s, background task 5s, background task 5s, 2 more", BackgroundTask.Describe(Current(sessions, Start.AddSeconds(1007)).BackgroundTasks, Start.AddSeconds(1005)));
+            Equal("a long name", 41, stop(task("l", "x", new string('m', 90))).BackgroundTasks[0].Name.Length);
+            Equal("no name but the command", "", stop(task("l", "run --secret", "run --secret")).BackgroundTasks[0].Name);
+        }
+
+        // Tells when the 5 hours will be used up
+        // Input: none
+        // Output: none
+        private static void CheckForecast()
+        {
+            DateTime at = new DateTime(2026, 12, 29, 9, 0, 0, DateTimeKind.Utc);
+            Func<int, double, Usage> used = (minutes, percent) => new Usage { Name = "sam", FiveHours = percent, Week = 20, ReadAt = at.AddMinutes(minutes) };
+            Func<Usage[], string> of = samples =>
+            {
+                DateTime? end = Usage.Forecast(samples.ToList());
+
+                return end == null ? "-" : Math.Round((end.Value - at).TotalMinutes).ToString();
+            };
+            Func<string, string, string> sample = (minutes, percent) => "{\"t\":" + (1798534800000 + long.Parse(minutes) * 60000) + ",\"org\":\"o2\",\"u\":{\"fh\":" + percent + ",\"sd\":20}}";
+            Usage soon = used(30, 70);
+            Usage late = used(0, 30);
+            string time = at.AddMinutes(60).ToLocalTime().ToString("HH:mm");
+
+            Equal("goes on like this", "60", of(new[] { used(0, 40), used(15, 55), used(30, 70) }));
+            Equal("only the last hour counts", "180", of(new[] { used(0, 30), used(60, 40), used(120, 70) }));
+            Equal("one number", "-", of(new[] { used(0, 40) }));
+            Equal("too close together", "-", of(new[] { used(0, 40), used(2, 50) }));
+            Equal("nobody works", "-", of(new[] { used(0, 40), used(30, 40) }));
+            Equal("used up already", "-", of(new[] { used(0, 40), used(30, 100) }));
+            Equal("the window ends first", "-", of(new[] { used(0, 4), used(30, 10) }));
+            Equal("new hours in between", "-", of(new[] { used(0, 90), used(30, 5) }));
+            Equal("after new hours", "50", of(new[] { used(0, 90), used(20, 40), used(35, 70) }));
+            late.FiveHoursEnd = soon.FiveHoursEnd = at.AddMinutes(50);
+            Equal("the known end comes first", "-", of(new[] { late, soon }));
+            late.FiveHoursEnd = soon.FiveHoursEnd = at.AddMinutes(90);
+            Equal("before the known end", "52", of(new[] { late, soon }));
+            Equal("none", "-", of(new Usage[0]));
+
+            soon = used(30, 30);
+            soon.RunsOutAt = at.AddMinutes(61);
+            Equal("in short", "sam: 70%, out ~" + time + ", week 80%", soon.Title(at.AddMinutes(30)));
+            Equal("in words", "sam: 70% left, out at about " + time + ", week 80%", soon.Describe(at.AddMinutes(30)));
+            Equal("darker within an hour", 2, soon.GloomAt(at.AddMinutes(35)));
+            Equal("old numbers", 0, soon.GloomAt(at.AddMinutes(60.5)));
+            soon.RunsOutAt = at.AddMinutes(150);
+            Equal("a little darker before", 1, soon.GloomAt(at.AddMinutes(30)));
+            soon.RunsOutAt = null;
+            Equal("white", 0, soon.GloomAt(at.AddMinutes(30)));
+            Equal("the rest of the numbers", "1 2 3", string.Join(" ", new[] { 60, 90, 100 }.Select(percent => used(0, percent).GloomAt(at))));
+            Equal("from the app", at.AddMinutes(60), Usage.FromDesktop("{\"samples\":[" + sample("30", "70") + "," + sample("0", "40") + "]}")[0].RunsOutAt);
         }
 
         // Chooses faces, and notices a stroke with the mouse

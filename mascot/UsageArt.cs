@@ -12,10 +12,10 @@ namespace ClaudeMascot
         // Half the size of a cloud
         public const float HalfWidth = 30;
         public const float HalfHeight = 24;
-        private const int Half = 50;
         private const int Little = 20;
         private const float DriftWidth = 9;
         private static readonly Color Ink = Color.FromArgb(38, 30, 28);
+        private static readonly Color[] Fills = { Color.White, Color.FromArgb(205, 211, 222), Color.FromArgb(150, 158, 175), Color.FromArgb(74, 80, 96) };
         private static readonly Color[] Edges = { Color.FromArgb(45, 115, 215), Color.FromArgb(35, 150, 90), Color.FromArgb(150, 80, 200), Color.FromArgb(235, 130, 30) };
 
         // Place of a cloud over the head of a mascot, in the area of that mascot
@@ -33,14 +33,13 @@ namespace ClaudeMascot
         }
 
         // Draws one cloud, which floats a little
-        // Input: graphics, place of its middle, percent left, number of the account, time
+        // Input: graphics, place of its middle, percent left, how dark it is (0 to 3), number of the account, time
         // Output: none
-        public static void Draw(Graphics graphics, PointF place, int left, int account, double time)
+        public static void Draw(Graphics graphics, PointF place, int left, int gloom, int account, double time)
         {
             GraphicsState state = graphics.Save();
             double own = time + account * 1.7;
             float size = 1.12f + MascotArt.Wave(own, 5) * 0.03f;
-            Color fill = left == 0 ? Color.FromArgb(74, 80, 96) : left < Little ? Color.FromArgb(150, 158, 175) : left < Half ? Color.FromArgb(205, 211, 222) : Color.White;
 
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.TranslateTransform(place.X, place.Y + MascotArt.Wave(own, 4) * 3);
@@ -51,7 +50,7 @@ namespace ClaudeMascot
             }
             using (GraphicsPath cloud = new GraphicsPath { FillMode = FillMode.Winding })
             using (Pen edge = new Pen(Edges[account % Edges.Length], 6) { LineJoin = LineJoin.Round })
-            using (Brush body = new SolidBrush(fill))
+            using (Brush body = new SolidBrush(Fills[gloom]))
             {
                 cloud.AddEllipse(-23, -10, 20, 20);
                 cloud.AddEllipse(-15, -18, 22, 22);

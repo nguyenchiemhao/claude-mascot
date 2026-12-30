@@ -94,7 +94,7 @@ namespace ClaudeMascot
             }
             if (status.Mood == Mood.Working || status.RunningAgents > 0)
             {
-                return status.Name + ": works, " + time;
+                return status.Name + (status.Work == Work.Watch && status.RunningAgents == 0 ? ": server runs, " : ": works, ") + time;
             }
             if (status.Limit != "")
             {

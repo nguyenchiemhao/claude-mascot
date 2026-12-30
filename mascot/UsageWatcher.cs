@@ -15,10 +15,13 @@ namespace ClaudeMascot
         private static readonly TimeSpan LookPause = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan AskPause = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan AskPauseAtLimit = TimeSpan.FromMinutes(1);
+        private static readonly TimeSpan KeepTime = TimeSpan.FromHours(5);
         private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         private static readonly string LoginFile = Path.Combine(Home, ".claude.json");
         private readonly object gate = new object();
         private List<Usage> found = new List<Usage>();
+        // Numbers of the account of Claude Code since the start of the mascot
+        private List<Usage> loginSamples = new List<Usage>();
         private string login = "";
         private DateTime loginReadAt;
         private DateTime lookedAt;
@@ -94,7 +97,9 @@ namespace ClaudeMascot
             {
                 if (own != null)
                 {
-                    all.Add(own);
+                    loginSamples.RemoveAll(sample => sample.Org != own.Org || sample.ReadAt >= own.ReadAt || own.ReadAt - sample.ReadAt > KeepTime);
+                    loginSamples.Add(own);
+                    all.Add(Usage.WithForecast(loginSamples));
                     login = own.Org;
                     loginReadAt = own.ReadAt;
                 }
