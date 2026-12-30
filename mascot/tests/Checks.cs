@@ -529,6 +529,7 @@ namespace ClaudeMascot
             Settings settings = new Settings();
             List<Usage> shownUsages;
 
+            Equal("the cloud fits beside the edge", true, UsageArt.OverHead.X + UsageArt.HalfWidth + 3 <= MascotArt.Width);
             if (work == null || full == null || fresh == null || app.Count == 0)
             {
                 Equal("usage is read", true, false);

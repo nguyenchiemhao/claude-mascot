@@ -10,7 +10,7 @@ namespace ClaudeMascot
     internal static class UsageArt
     {
         // Half the size of a cloud
-        public const float HalfWidth = 28;
+        public const float HalfWidth = 30;
         public const float HalfHeight = 24;
         private const int Half = 50;
         private const int Little = 20;
@@ -21,7 +21,7 @@ namespace ClaudeMascot
         // Place of a cloud over the head of a mascot, in the area of that mascot
         public static PointF OverHead
         {
-            get { return new PointF(97, 55); }
+            get { return new PointF(91, 55); }
         }
 
         // Finds the place of a cloud in the sky, where it drifts slowly to and fro
