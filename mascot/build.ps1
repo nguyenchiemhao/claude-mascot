@@ -12,7 +12,7 @@ $options = '/nologo', '/platform:x64', '/optimize+', '/warnaserror+',
 
 New-Item -ItemType Directory -Force $bin | Out-Null
 & $csc $options "/out:$bin\Checks.exe" "$PSScriptRoot\tests\Checks.cs" `
-    "$PSScriptRoot\Sessions.cs" "$PSScriptRoot\Day.cs" "$PSScriptRoot\Settings.cs" "$PSScriptRoot\Sky.cs" "$PSScriptRoot\SkyArt.cs" "$PSScriptRoot\SessionLink.cs" "$PSScriptRoot\ClaudeApp.cs" "$PSScriptRoot\CloudNews.cs" "$PSScriptRoot\FocusTime.cs" "$PSScriptRoot\BreakTime.cs" "$PSScriptRoot\Chime.cs" "$PSScriptRoot\HookEvent.cs" "$PSScriptRoot\Steps.cs" "$PSScriptRoot\Command.cs" "$PSScriptRoot\ContextReader.cs" "$PSScriptRoot\Usage.cs" "$PSScriptRoot\Habits.cs" "$PSScriptRoot\MascotArt.cs" "$PSScriptRoot\TravelArt.cs" "$PSScriptRoot\CatArt.cs" "$PSScriptRoot\Native.cs"
+    "$PSScriptRoot\Sessions.cs" "$PSScriptRoot\Day.cs" "$PSScriptRoot\Settings.cs" "$PSScriptRoot\Sky.cs" "$PSScriptRoot\SkyArt.cs" "$PSScriptRoot\SessionLink.cs" "$PSScriptRoot\ClaudeApp.cs" "$PSScriptRoot\CloudNews.cs" "$PSScriptRoot\FocusTime.cs" "$PSScriptRoot\BreakTime.cs" "$PSScriptRoot\Chime.cs" "$PSScriptRoot\HookEvent.cs" "$PSScriptRoot\Steps.cs" "$PSScriptRoot\Command.cs" "$PSScriptRoot\ContextReader.cs" "$PSScriptRoot\Usage.cs" "$PSScriptRoot\Habits.cs" "$PSScriptRoot\Face.cs" "$PSScriptRoot\FaceArt.cs" "$PSScriptRoot\MascotArt.cs" "$PSScriptRoot\TravelArt.cs" "$PSScriptRoot\CatArt.cs" "$PSScriptRoot\Native.cs"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($Sheet) { & "$bin\Checks.exe" $Sheet } else { & "$bin\Checks.exe" }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

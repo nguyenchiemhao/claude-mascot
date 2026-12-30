@@ -69,6 +69,9 @@ namespace ClaudeMascot
         private readonly List<Tuple<float, float, string>> bubbles = new List<Tuple<float, float, string>>();
         // When the mascot last had something to do
         private double lastBusy;
+        private readonly Stroking stroking = new Stroking();
+        // Session that the mouse strokes in this frame, or null
+        private string stroked;
         // Until when the cat enjoys a stroke
         private double strokedUntil;
         // Menu of the last mascot that got a right click
@@ -650,6 +653,7 @@ namespace ClaudeMascot
             bubbles.Clear();
             lastClouds = clouds;
             clouds = new List<Tuple<PointF, string>>();
+            stroked = FindStroked(seconds);
             if (shown.Count > 1 || shown[0].Mood != Mood.Idle || shown[0].Agents.Count > 0)
             {
                 lastBusy = seconds;
@@ -797,7 +801,7 @@ namespace ClaudeMascot
                 MascotArt.DrawSteps(graphics, status.StepsDone, status.Steps, status.Step != "");
                 graphics.TranslateTransform(0, -MascotArt.StepsHeight);
             }
-            MascotArt.Draw(graphics, pose, time, status.Facing != 0 ? new PointF(status.Facing, 0) : LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear, Settings.FillOf(status.Context));
+            MascotArt.Draw(graphics, pose, time, status.Facing != 0 ? new PointF(status.Facing, 0) : LookAtMouse(corner, scale), MascotArt.HatFor(status.Look, DateTime.Now), gear, Settings.FillOf(status.Context), FaceOf(status, pose));
             if (status.IsTalking)
             {
                 MascotArt.DrawChat(graphics, seconds);
@@ -810,6 +814,31 @@ namespace ClaudeMascot
             {
                 MascotArt.DrawQuestionMark(graphics, seconds);
             }
+        }
+
+        // Chooses the face of a session
+        // Input: status, pose
+        // Output: face
+        private Face FaceOf(Status status, Pose pose)
+        {
+            AgentStatus agent;
+            float middle;
+            bool isGreeted = clock.Elapsed.TotalSeconds < greetUntil && FindUnderMouse(out agent, out middle) == status && agent == null;
+
+            return Faces.For(status, pose, Settings.FillOf(status.Context) >= MascotArt.HighPile, status.Session == stroked, isGreeted);
+        }
+
+        // Finds the mascot that the mouse strokes
+        // Input: time
+        // Output: its session, null when there is none
+        private string FindStroked(double seconds)
+        {
+            AgentStatus agent;
+            float middle;
+            Status status = FindUnderMouse(out agent, out middle);
+            string session = status == null || agent != null ? null : status.Session;
+
+            return stroking.Follow(session, Cursor.Position.X / frameScale, seconds) ? session : null;
         }
 
         // Finds where the mouse is, seen from the eyes of a mascot

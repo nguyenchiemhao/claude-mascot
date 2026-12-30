@@ -46,6 +46,11 @@ doing on this PC.
   and one cloud: over the first mascot that uses it, or in the sky when none does. Rest the
   mouse on the cloud to read both limits, like "sam: 73%, week 78%"; the tray menu also tells
   when the 5 hours end and what time the numbers are from. The cloud floats a little. See [where the numbers come from](#usage).
+- The face tells how it goes: focused at work, a raised brow while Claude thinks or
+  searches, big eyes when it waits for you, a smile after work and stars in the eyes after
+  long work or a push. It worries after an error, cries at a usage limit, looks worn out when the
+  memory is nearly full, and yawns when a break is due. A click that opens nothing gets a
+  wink. Move the mouse to and fro over a mascot, without a click, and it falls in love.
 - While tests run, the mascot shakes a test tube, and after a push to Git it waves a green
   flag for 6 seconds. A push that was rejected or had nothing to send gets no flag.
 - What an agent holds tells what it does: a magnifying glass for reading and

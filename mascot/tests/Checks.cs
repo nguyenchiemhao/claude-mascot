@@ -67,6 +67,7 @@ namespace ClaudeMascot
             CheckPaperPile();
             CheckLimits();
             CheckUsage();
+            CheckFaces();
             CheckCommands();
             CheckFistBump();
             CheckSide();
@@ -459,6 +460,54 @@ namespace ClaudeMascot
             sessions.Apply(Create("PermissionRequest", "Bash", "", "c", "s", 7), Start.AddHours(1));
             sessions.Apply(Create("StopFailure", "", "", "c", "s", 8), Start.AddHours(1));
             Equal("nobody waits any more", Mood.Working, Current(sessions, Start.AddHours(1)).Mood);
+        }
+
+        // Chooses faces, and notices a stroke with the mouse
+        // Input: none
+        // Output: none
+        private static void CheckFaces()
+        {
+            Func<Mood, Pose, Face> of = (mood, pose) => Faces.For(new Status { Mood = mood, Work = pose == Pose.Think ? Work.Think : pose == Pose.Search ? Work.Search : Work.Type }, pose, false, false, false);
+            Stroking mouse = new Stroking();
+            float[] rub = { 0, 20, 40, 20, 0, 20, 40, 20 };
+            List<bool> felt = rub.Select((x, i) => mouse.Follow("s", x, i * 0.1)).ToList();
+
+            Equal("rests", Face.Calm, of(Mood.Idle, Pose.Coffee));
+            Equal("rests with music", Face.Glad, of(Mood.Idle, Pose.Music));
+            Equal("sleeps", Face.Sleepy, of(Mood.Idle, Pose.Sleep));
+            Equal("reminds of a break", Face.Sleepy, of(Mood.Working, Pose.Stretch));
+            Equal("types", Face.Focused, of(Mood.Working, Pose.Type));
+            Equal("leads agents", Face.Focused, of(Mood.Idle, Pose.Direct));
+            Equal("thinks", Face.Curious, of(Mood.Working, Pose.Think));
+            Equal("searches", Face.Curious, of(Mood.Working, Pose.Search));
+            Equal("is stuck", Face.Curious, of(Mood.Working, Pose.Scratch));
+            Equal("bumps fists", Face.Glad, of(Mood.Working, Pose.BumpLeft));
+            Equal("has pushed", Face.Thrilled, of(Mood.Working, Pose.Flag));
+            Equal("asks", Face.Asking, of(Mood.Waiting, Pose.Beg));
+            Equal("is done", Face.Glad, of(Mood.Done, Pose.Jump));
+            Equal("long work is done", Face.Thrilled, Faces.For(new Status { Mood = Mood.Done, IsParty = true }, Pose.Jump, false, false, false));
+            Equal("fails", Face.Worried, of(Mood.Failed, Pose.Shake));
+            Equal("limit", Face.Crying, Faces.For(new Status { Mood = Mood.Failed, Limit = "limit reached" }, Pose.Shake, false, false, false));
+            Equal("a full memory", Face.Tired, Faces.For(new Status { Mood = Mood.Working }, Pose.Type, true, false, false));
+            Equal("a full memory rests", Face.Calm, Faces.For(new Status(), Pose.Coffee, true, false, false));
+            Equal("a full memory asks", Face.Asking, Faces.For(new Status { Mood = Mood.Waiting }, Pose.Wave, true, false, false));
+            Equal("says hi", Face.Cheeky, Faces.For(new Status { Mood = Mood.Working }, Pose.Type, false, false, true));
+            Equal("is stroked", Face.Loving, Faces.For(new Status { Mood = Mood.Failed }, Pose.Shake, false, true, true));
+
+            Equal("an agent thinks", Face.Curious, Faces.For(Work.Think));
+            Equal("an agent types", Face.Focused, Faces.For(Work.Type));
+            Equal("an agent rests", Face.Calm, Faces.For(Work.Rest));
+            Equal("an agent leaves", Face.Glad, Faces.For(Work.Bye));
+
+            Equal("to and fro", "False False False False False False False True", string.Join(" ", felt));
+            Equal("enjoys it for a while", true, mouse.Follow("s", 20, 2));
+            Equal("another one", false, mouse.Follow("t", 20, 2.1));
+            Equal("no mascot", false, mouse.Follow(null, 20, 2.2));
+            Equal("passing by", false, Enumerable.Range(0, 20).Any(i => new Stroking().Follow("s", i * 5, i * 0.1)));
+            mouse = new Stroking();
+            Equal("slow turns", false, rub.Select((x, i) => mouse.Follow("s", x, i * 2.0)).Any(isFelt => isFelt));
+            mouse = new Stroking();
+            Equal("a trembling hand", false, rub.Select((x, i) => mouse.Follow("s", x / 20, i * 0.1)).Any(isFelt => isFelt));
         }
 
         // Reads how much of its limits an account has used, and finds a mascot to show it

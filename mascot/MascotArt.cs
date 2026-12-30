@@ -31,7 +31,7 @@ namespace ClaudeMascot
         private const int MostStepLines = 12;
         // A pile below this is not worth a look, and one above that is too much
         private const float LowPile = 0.25f;
-        private const float HighPile = 0.85f;
+        public const float HighPile = 0.85f;
         private const int MostSheets = 11;
         private const float SheetHeight = 6;
         public const float AgentWidth = 68;
@@ -80,8 +80,6 @@ namespace ClaudeMascot
         {
             Open,
             Closed,
-            Happy,
-            Crossed,
             Shades,
         }
 
@@ -98,6 +96,8 @@ namespace ClaudeMascot
             public bool HasLegs = true;
             public int Look = -1;
             public Eyes Eyes;
+            public Face Face;
+            public double Time;
             public PointF Gaze;
             public Gear Gear;
         }
@@ -116,12 +116,12 @@ namespace ClaudeMascot
 
         // Draws the mascot in a cleared area of Width x Height
         // Input: graphics, pose, time in seconds, gaze (-1 to 1 each way), hat from HatFor,
-        // gear, how high the paper pile is (0 to 1)
+        // gear, how high the paper pile is (0 to 1), face
         // Output: none
-        public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze, int look, Gear gear = Gear.None, float pile = 0)
+        public static void Draw(Graphics graphics, Pose pose, double time, PointF gaze, int look, Gear gear = Gear.None, float pile = 0, Face face = Face.Calm)
         {
             GraphicsState state = Begin(graphics, Width / 2f);
-            Stance stance = new Stance { Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open, Look = look < 0 ? -1 : AgentLooks + look };
+            Stance stance = new Stance { Face = face, Time = time, Gaze = gaze, Eyes = time % 4.3 < 0.14 ? Eyes.Closed : Eyes.Open, Look = look < 0 ? -1 : AgentLooks + look };
 
             // These leave no room for an umbrella, or have a sunshade.
             stance.Gear = pose == Pose.Sleep || pose == Pose.Beach || pose == Pose.Jump || pose == Pose.Beg ? gear & ~Gear.Umbrella : gear;
@@ -152,7 +152,6 @@ namespace ClaudeMascot
                     break;
                 case Pose.Music:
                     stance.Look = Headphones;
-                    stance.Eyes = Eyes.Happy;
                     stance.X = Wave(time, 1.6) * 5;
                     stance.Lift = Math.Abs(Wave(time, 1.6)) * 4;
                     stance.LeftArm = Wave(time, 0.8) * 22;
@@ -183,7 +182,6 @@ namespace ClaudeMascot
                     DrawWork(graphics, stance, Work.Test, time);
                     break;
                 case Pose.Flag:
-                    stance.Eyes = Eyes.Happy;
                     stance.RightArm = -40 + Wave(time, 0.9) * 6;
                     stance.LeftArm = -30;
                     DrawFigure(graphics, stance);
@@ -197,7 +195,6 @@ namespace ClaudeMascot
                     break;
                 case Pose.Hello:
                 case Pose.Bye:
-                    stance.Eyes = pose == Pose.Bye ? Eyes.Happy : stance.Eyes;
                     stance.LeftArm = -48 + Wave(time, 0.6) * 24;
                     DrawFigure(graphics, stance);
                     break;
@@ -226,7 +223,6 @@ namespace ClaudeMascot
                     DrawClap(graphics, stance, 1, time, false);
                     break;
                 case Pose.Jump:
-                    stance.Eyes = Eyes.Happy;
                     stance.Lift = LiftOf(pose, time);
                     stance.LeftArm = stance.RightArm = -45;
                     DrawShadow(graphics, stance.Lift);
@@ -234,7 +230,6 @@ namespace ClaudeMascot
                     DrawFigure(graphics, stance);
                     break;
                 case Pose.Shake:
-                    stance.Eyes = Eyes.Crossed;
                     stance.X = Wave(time, 0.12) * 1.8f;
                     stance.LeftArm = stance.RightArm = 35;
                     DrawFigure(graphics, stance);
@@ -414,7 +409,7 @@ namespace ClaudeMascot
         // Output: none
         private static void DrawAgent(Graphics graphics, AgentStatus agent, double time)
         {
-            Stance stance = new Stance { Eyes = time % 3.7 < 0.14 ? Eyes.Closed : Eyes.Open, Lift = Math.Abs(Wave(time, 1)) * 2, Look = agent.Look % AgentLooks };
+            Stance stance = new Stance { Face = Faces.For(agent.Work), Time = time, Eyes = time % 3.7 < 0.14 ? Eyes.Closed : Eyes.Open, Lift = Math.Abs(Wave(time, 1)) * 2, Look = agent.Look % AgentLooks };
 
             DrawWork(graphics, stance, agent.Work, time);
         }
@@ -451,7 +446,6 @@ namespace ClaudeMascot
                     stance.RightArm = -12 + Wave(time, 0.5) * 8;
                     break;
                 case Work.Bye:
-                    stance.Eyes = Eyes.Happy;
                     stance.RightArm = -45 + Wave(time, 0.6) * 25;
                     break;
                 default:
@@ -905,16 +899,15 @@ namespace ClaudeMascot
                 }
                 graphics.FillRectangle(skin, -BodyWidth / 2, top, BodyWidth, height);
             }
-            if ((stance.Gear & Gear.Scarf) != 0)
-            {
-                DrawScarf(graphics, top + height * 0.6f);
-            }
             if (stance.Look >= 0)
             {
                 DrawOutfit(graphics, stance.Look, top);
             }
-            DrawEye(graphics, -3.5f * Block, top + height * 0.375f, stance);
-            DrawEye(graphics, 3.5f * Block, top + height * 0.375f, stance);
+            FaceArt.Draw(graphics, stance.Face, stance.Gaze, stance.Eyes == Eyes.Closed, stance.Eyes == Eyes.Shades, top, height, stance.Time);
+            if ((stance.Gear & Gear.Scarf) != 0)
+            {
+                DrawScarf(graphics, top + height * 0.82f);
+            }
             graphics.Restore(state);
         }
 
@@ -977,38 +970,6 @@ namespace ClaudeMascot
             // A raised arm is longer, or the body would hide most of it.
             graphics.FillRectangle(skin, -4, -Block, 2 * Block + 9 + Math.Max(0, -angle) * 0.22f, 2 * Block);
             graphics.Restore(state);
-        }
-
-        // Draws one eye
-        // Input: graphics, middle of the eye, stance
-        // Output: none
-        private static void DrawEye(Graphics graphics, float x, float y, Stance stance)
-        {
-            using (Brush ink = new SolidBrush(Ink))
-            using (Pen line = new Pen(Ink, 3.2f))
-            {
-                switch (stance.Eyes)
-                {
-                    case Eyes.Closed:
-                        graphics.FillRectangle(ink, x - 5, y + 1, 10, 3);
-                        break;
-                    case Eyes.Happy:
-                        graphics.DrawLines(line, new[] { new PointF(x - 6, y + 4), new PointF(x, y - 4), new PointF(x + 6, y + 4) });
-                        break;
-                    case Eyes.Shades:
-                        graphics.FillRectangle(ink, x - 13, y - 7, 26, 15);
-                        graphics.FillRectangle(ink, x < 0 ? x : x - 22, y - 7, 22, 4);
-                        graphics.FillRectangle(Brushes.White, x - 6 + stance.Gaze.X * 5, y - 2 + stance.Gaze.Y * 3, 6, 3);
-                        break;
-                    case Eyes.Crossed:
-                        graphics.DrawLine(line, x - 5, y - 5, x + 5, y + 5);
-                        graphics.DrawLine(line, x - 5, y + 5, x + 5, y - 5);
-                        break;
-                    default:
-                        graphics.FillRectangle(ink, x - Block / 2 + stance.Gaze.X * 3, y - Block + stance.Gaze.Y * 3, Block, 2 * Block);
-                        break;
-                }
-            }
         }
 
         // Draws a keyboard with two busy hands
@@ -1240,7 +1201,6 @@ namespace ClaudeMascot
             float reach = Math.Abs(Wave(time, 1.4));
             float height = isBump ? -28 : -52;
 
-            stance.Eyes = Eyes.Happy;
             stance.Gaze = PointF.Empty;
             stance.X = side * (isBump ? 15 : 13) * reach;
             stance.Lift = isBump ? 0 : LiftOf(Pose.ClapLeft, time);
