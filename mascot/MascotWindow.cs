@@ -977,6 +977,10 @@ namespace ClaudeMascot
             {
                 text += ", " + status.RunningAgents + (status.RunningAgents == 1 ? " agent" : " agents");
             }
+            if (status.BackgroundTasks > 0)
+            {
+                text += ", " + status.BackgroundTasks + (status.BackgroundTasks == 1 ? " background task" : " background tasks");
+            }
             return text + ", " + MascotArt.Describe(status.Time) + (status.IsStuck ? ", stuck?" : "") + (Settings.FillOf(status.Context) > 0 ? ", memory " + (int)(100 * Settings.FillOf(status.Context)) + "%" : "");
         }
 

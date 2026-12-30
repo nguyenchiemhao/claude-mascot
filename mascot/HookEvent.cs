@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
@@ -11,7 +12,7 @@ namespace ClaudeMascot
     // user and the steps of the work are taken, to show them.
     internal class HookEvent
     {
-        private const int FieldCount = 19;
+        private const int FieldCount = 20;
         private const int LongestQuestion = 200;
 
         public string Name = "";
@@ -49,6 +50,9 @@ namespace ClaudeMascot
 
         // Name of the account of that organization, empty when unknown
         public string Account = "";
+
+        // Commands and other tasks that go on without Claude, -1 when the event does not tell
+        public int BackgroundTasks = -1;
 
         // Tokens in the memory of the session, 0 when unknown
         public int Context;
@@ -95,6 +99,7 @@ namespace ClaudeMascot
                 Change = ReadChange(fields),
                 Job = ReadJob(fields),
                 Limit = ReadLimit(fields),
+                BackgroundTasks = CountTasks(fields),
                 LogFile = Read(fields, "transcript_path"),
             };
         }
@@ -108,11 +113,13 @@ namespace ClaudeMascot
             long order;
             int app;
             int context;
+            int tasks;
 
             if (parts.Length != FieldCount
                 || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out order)
                 || !int.TryParse(parts[8], NumberStyles.None, CultureInfo.InvariantCulture, out app)
-                || !int.TryParse(parts[15], NumberStyles.None, CultureInfo.InvariantCulture, out context))
+                || !int.TryParse(parts[15], NumberStyles.None, CultureInfo.InvariantCulture, out context)
+                || !int.TryParse(parts[19], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out tasks))
             {
                 return null;
             }
@@ -137,6 +144,7 @@ namespace ClaudeMascot
                 Limit = parts[16],
                 Org = parts[17],
                 Account = parts[18],
+                BackgroundTasks = tasks,
             };
         }
 
@@ -145,7 +153,7 @@ namespace ClaudeMascot
         // Output: text
         public string ToText()
         {
-            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession, Question, Path, Change, Job, Context.ToString(CultureInfo.InvariantCulture), Limit, Org, Account);
+            return string.Join("\t", Order.ToString(CultureInfo.InvariantCulture), Name, Session, Tool, Note, Agent, Folder, AgentType, App.ToString(CultureInfo.InvariantCulture), Host, HostSession, Question, Path, Change, Job, Context.ToString(CultureInfo.InvariantCulture), Limit, Org, Account, BackgroundTasks.ToString(CultureInfo.InvariantCulture));
         }
 
         // Reads one text field
@@ -237,6 +245,22 @@ namespace ClaudeMascot
             // (Asia/Tokyo)"; if its words change, the time is missing.
             reset = Regex.Match(Read(fields, "last_assistant_message"), @"\bresets ([\w:, ]{1,30})");
             return "limit reached" + (reset.Success ? ", back at " + reset.Groups[1].Value.Trim() : "");
+        }
+
+        // Counts what goes on in the background. Agents send news of their own.
+        // Input: fields of the hook call
+        // Output: number, -1 when the event does not tell
+        private static int CountTasks(Dictionary<string, object> fields)
+        {
+            object[] tasks = ReadPart(fields, "background_tasks") as object[];
+            string[] agents = { "subagent", "teammate" };
+            string[] ends = { "completed", "failed", "killed" };
+
+            if (tasks == null)
+            {
+                return Read(fields, "hook_event_name") == "Stop" ? 0 : -1;
+            }
+            return tasks.OfType<Dictionary<string, object>>().Count(task => !agents.Contains(Read(task, "type")) && !ends.Contains(Read(task, "status")));
         }
 
         // Reads one field of any kind

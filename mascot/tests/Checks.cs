@@ -68,6 +68,7 @@ namespace ClaudeMascot
             CheckLimits();
             CheckUsage();
             CheckFaces();
+            CheckBackground();
             CheckCommands();
             CheckFistBump();
             CheckSide();
@@ -460,6 +461,58 @@ namespace ClaudeMascot
             sessions.Apply(Create("PermissionRequest", "Bash", "", "c", "s", 7), Start.AddHours(1));
             sessions.Apply(Create("StopFailure", "", "", "c", "s", 8), Start.AddHours(1));
             Equal("nobody waits any more", Mood.Working, Current(sessions, Start.AddHours(1)).Mood);
+        }
+
+        // Keeps a session at work while commands go on in the background
+        // Input: none
+        // Output: none
+        private static void CheckBackground()
+        {
+            Func<string, string, int> tasks = (name, list) => HookEvent.FromText(HookEvent.FromJson("{\"hook_event_name\":\"" + name + "\",\"session_id\":\"s\"" + list + "}", 1).ToText()).BackgroundTasks;
+            Func<string, int, int, HookEvent> create = (name, order, count) =>
+            {
+                HookEvent hook = Create(name, "", "", "", "s", order);
+
+                hook.BackgroundTasks = count;
+                return hook;
+            };
+            Sessions sessions = new Sessions();
+            Sessions restarted = new Sessions();
+            Status status;
+
+            Equal("tasks that go on", 2, tasks("Stop", ",\"background_tasks\":[{\"type\":\"shell\",\"status\":\"running\"},{\"type\":\"monitor\",\"status\":\"running\"},{\"type\":\"subagent\",\"status\":\"running\"},{\"type\":\"teammate\",\"status\":\"running\"},{\"type\":\"shell\",\"status\":\"completed\"}]"));
+            Equal("no tasks", 0, tasks("Stop", ",\"background_tasks\":[]"));
+            Equal("not told at the end", 0, tasks("Stop", ""));
+            Equal("not told", -1, tasks("PreToolUse", ""));
+
+            sessions.Apply(create("UserPromptSubmit", 1, -1), Start);
+            Equal("the turn has ended", Mood.Done, sessions.Apply(create("Stop", 2, 1), Start.AddSeconds(60)));
+            Equal("glad for a moment", Mood.Done, Current(sessions, Start.AddSeconds(62)).Mood);
+            foreach (int seconds in new[] { 70, 200, 7000 })
+            {
+                status = Current(sessions, Start.AddSeconds(seconds));
+                Equal("stays at work " + seconds, "Working Type None 1", status.Mood + " " + status.Work + " " + status.Leisure + " " + status.BackgroundTasks);
+            }
+            Equal("time in the background", TimeSpan.FromSeconds(140), Current(sessions, Start.AddSeconds(200)).Time);
+            restarted.Restore(sessions.ToText(), (program, time) => true);
+            Equal("also after a restart", Mood.Working, Current(restarted, Start.AddSeconds(200)).Mood);
+            restarted.See(item => false, (program, time) => false);
+            Equal("its app has closed", 0, restarted.List(Start.AddSeconds(200), (program, time) => true).Single().BackgroundTasks);
+
+            sessions.Apply(create("UserPromptSubmit", 3, -1), Start.AddSeconds(300));
+            sessions.Apply(create("Stop", 4, 0), Start.AddSeconds(310));
+            status = Current(sessions, Start.AddSeconds(312));
+            Equal("a turn of its own", "app, done in 10s", status.News);
+            Equal("all done", Mood.Idle, Current(sessions, Start.AddSeconds(320)).Mood);
+
+            sessions.Apply(create("UserPromptSubmit", 5, -1), Start.AddSeconds(400));
+            sessions.Apply(create("Stop", 6, 1), Start.AddSeconds(410));
+            sessions.Apply(create("SessionEnd", 7, -1), Start.AddSeconds(420));
+            Equal("the session has ended", 0, sessions.Visible(Start.AddSeconds(440), 5).Sum(item => item.BackgroundTasks));
+            sessions.Apply(create("UserPromptSubmit", 8, -1), Start.AddSeconds(500));
+            sessions.Apply(create("Stop", 9, 1), Start.AddSeconds(510));
+            sessions.Apply(create("Interrupt", 10, -1), Start.AddSeconds(520));
+            Equal("the user has stopped it", 0, sessions.Visible(Start.AddSeconds(540), 5).Sum(item => item.BackgroundTasks));
         }
 
         // Chooses faces, and notices a stroke with the mouse

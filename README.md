@@ -53,6 +53,10 @@ doing on this PC.
   wink. Move the mouse to and fro over a mascot, without a click, and it falls in love.
 - While tests run, the mascot shakes a test tube, and after a push to Git it waves a green
   flag for 6 seconds. A push that was rejected or had nothing to send gets no flag.
+- When Claude ends its turn while commands still run in the background, its mascot is glad
+  for a moment, then goes on typing until they end. Rest the mouse on it to read "my-app, 1
+  background task, 3m 10s". This also counts a server that you let run. If you stop a task
+  yourself, the mascot learns of it at the end of the next turn. Cloud sessions do not tell this.
 - What an agent holds tells what it does: a magnifying glass for reading and
   searching, a keyboard for commands and other tools, paper and pencil for
   writing files, a test tube for tests, three dots for thinking.

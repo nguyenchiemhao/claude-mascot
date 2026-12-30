@@ -181,6 +181,9 @@ namespace ClaudeMascot
         // Organization that pays for it, empty for the one that Claude Code is signed in to
         public string Org = "";
 
+        // Commands and other tasks that go on without Claude
+        public int BackgroundTasks = 0;
+
         // Usage of that organization that floats over this mascot, or null
         public Usage Usage;
 
@@ -253,6 +256,9 @@ namespace ClaudeMascot
             // Steps of the work, only in memory for the same reason
             [ScriptIgnore]
             public Steps Steps = new Steps();
+
+            // Commands and other tasks that go on after the turn
+            public int BackgroundTasks;
 
             [ScriptIgnore]
             public DateTime? PushedAt;
@@ -481,6 +487,10 @@ namespace ClaudeMascot
             {
                 return null;
             }
+            if (hook.BackgroundTasks >= 0 || isCut)
+            {
+                session.BackgroundTasks = Math.Max(0, hook.BackgroundTasks);
+            }
             FollowQuestion(session, hook);
             mood = MoodAfter(hook, session);
             if (!wasShown && (HasRunningAgents(session, now) || (mood ?? Mood.Idle) != Mood.Idle))
@@ -540,6 +550,11 @@ namespace ClaudeMascot
             DateTime now = DateTime.UtcNow;
             Session seen;
 
+            // Without its app nothing goes on, and nobody tells.
+            foreach (Session session in all.Values.Where(session => session.BackgroundTasks > 0 && !isOpen(session.App, session.LastNews)))
+            {
+                session.BackgroundTasks = 0;
+            }
             if (!all.Values.Any(session => session.IsUnseen))
             {
                 return;
@@ -626,7 +641,7 @@ namespace ClaudeMascot
         // Output: none
         private void FollowLeisure(DateTime now)
         {
-            List<Session> resting = all.Values.Where(session => !session.IsHidden && session.Mood == Mood.Done && now >= RestStart(session, now) && !HasRunningAgents(session, now)).ToList();
+            List<Session> resting = all.Values.Where(session => !session.IsHidden && session.Mood == Mood.Done && now >= RestStart(session, now) && session.BackgroundTasks == 0 && !HasRunningAgents(session, now)).ToList();
             bool isJoined = false;
 
             foreach (Session session in all.Values.Where(session => session.Mood == Mood.Failed && now >= RestStart(session, now) && !HasRunningAgents(session, now)))
@@ -739,10 +754,13 @@ namespace ClaudeMascot
             // The next question comes when the joy about the finished work is over.
             DateTime newsSince = mood == Mood.Waiting ? session.WaitingSince : mood == Mood.Idle ? restStart : session.Since;
             Leisure leisure = LeisureOf(session, now);
+            // Claude has ended its turn, but commands go on; it reports back after them.
+            bool isInBackground = session.Mood == Mood.Done && mood == Mood.Idle && session.BackgroundTasks > 0;
 
             return new Status
             {
-                Mood = mood,
+                Mood = isInBackground ? Mood.Working : mood,
+                BackgroundTasks = isInBackground ? session.BackgroundTasks : 0,
                 Question = QuestionOf(session, mood, now),
                 IsNew = now - newsSince <= NewsTime,
                 Leisure = leisure,
@@ -753,7 +771,7 @@ namespace ClaudeMascot
                 IsUrgent = mood == Mood.Waiting && now - session.WaitingSince >= Patience,
                 IsStuck = IsStuck(session, now),
                 // The cloud reports only the tools that ask the user something.
-                Work = session.App == CloudApp ? Work.Type : WorkWith(session.Tool, session.RunningTools > 0, now - session.ToolNews),
+                Work = session.App == CloudApp || isInBackground ? Work.Type : WorkWith(session.Tool, session.RunningTools > 0, now - session.ToolNews),
                 IsParty = isParty && mood == Mood.Done,
                 Steps = session.Steps.Count,
                 StepsDone = session.Steps.CountDone,
@@ -769,7 +787,7 @@ namespace ClaudeMascot
                 Look = session.Look,
                 App = session.App,
                 Link = session.Link,
-                Time = time,
+                Time = isInBackground ? now - session.Since : time,
                 Agents = session.Agents.Values
                     .Where(agent => IsPresent(agent, now))
                     .OrderBy(agent => agent.Look)
