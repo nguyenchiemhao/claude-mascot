@@ -33,6 +33,7 @@ namespace ClaudeMascot
         private static readonly string SettingsFile = Path.Combine(Log.Folder, "settings.txt");
         private static readonly string StateFile = Path.Combine(Log.Folder, "sessions.json");
         private static readonly string FocusFile = Path.Combine(Log.Folder, "focus.txt");
+        private static readonly string MeetingFile = Path.Combine(Log.Folder, "meeting.txt");
         // Name of the cloud channel, then the last message that was read
         private static readonly string CloudFile = Path.Combine(Log.Folder, "cloud.txt");
         private static readonly TimeSpan LateNews = TimeSpan.FromMinutes(1);
@@ -95,6 +96,21 @@ namespace ClaudeMascot
             get { return DateTime.Now < FocusEnd; }
         }
 
+        // Local time when the meeting mode ends
+        private DateTime meetingEnd;
+
+        // Tells whether others may see the screen, so that no name or text may show
+        public bool IsMeetingOn
+        {
+            get { return DateTime.Now < meetingEnd; }
+        }
+
+        // Tells whether to make no sound and not to beg
+        private bool IsQuiet
+        {
+            get { return IsFocusOn || IsMeetingOn; }
+        }
+
         // True when the app should start again after this window has closed
         public bool IsRestarting { get; private set; }
 
@@ -113,6 +129,7 @@ namespace ClaudeMascot
             sessions.Today = Day.FromText(ReadSaved(DayFile));
             sessions.Restore(ReadSaved(StateFile), AppWindow.IsRunning);
             FocusEnd = FocusTime.FromText(ReadSaved(FocusFile));
+            meetingEnd = FocusTime.FromText(ReadSaved(MeetingFile));
             habits.Favourite = Settings.RestPose;
             sessions.Ways = Settings.ChosenWays;
             sky = new SkyWindow(Settings);
@@ -448,7 +465,7 @@ namespace ClaudeMascot
         private void StrokeCat()
         {
             strokedUntil = clock.Elapsed.TotalSeconds + StrokeSeconds;
-            if (Settings.Sound.Value != "Off" && !IsFocusOn)
+            if (Settings.Sound.Value != "Off" && !IsQuiet)
             {
                 Chime.PlayFile(Chime.CreateMeow(Settings.Loudness));
             }
@@ -504,7 +521,7 @@ namespace ClaudeMascot
         {
             Mood? news = sessions.Apply(hook, time);
 
-            if (news != null && isFresh && Visible && !IsFocusOn)
+            if (news != null && isFresh && Visible && !IsQuiet)
             {
                 Chime.Play(Settings.Sound.Value, Settings.Loudness, news == Mood.Done ? Settings.Cheer.Value : "");
             }
@@ -551,6 +568,24 @@ namespace ClaudeMascot
         {
             FocusEnd = end;
             Save(FocusFile, FocusTime.ToText(end));
+        }
+
+        // Starts or ends the meeting mode
+        // Input: local time when it ends
+        // Output: none
+        public void SetMeeting(DateTime end)
+        {
+            meetingEnd = end;
+            Save(MeetingFile, FocusTime.ToText(end));
+            ShowFrame();
+        }
+
+        // Tells until when the meeting mode lasts
+        // Input: none
+        // Output: text
+        public string DescribeMeeting()
+        {
+            return "Meeting until " + meetingEnd.ToString("HH:mm");
         }
 
         // Applies and saves a setting that has changed
@@ -641,7 +676,7 @@ namespace ClaudeMascot
             List<Usage> usages = CurrentUsages();
             List<Usage> free = Usage.Settle(shown, usages.Where(usage => Settings.IsUsageShown(usage.LeftAt(DateTime.UtcNow))).ToList(), usageWatcher.Login);
             Gear gear = sky.Gear;
-            bool isBreakDue = breaks.IsDue && !IsFocusOn && Settings.Break.Value != Settings.NoBreak;
+            bool isBreakDue = breaks.IsDue && !IsQuiet && Settings.Break.Value != Settings.NoBreak;
             // A mascot that waits for the user goes on waving.
             Status reminder = isBreakDue ? shown.FirstOrDefault(status => status.Mood != Mood.Waiting && !status.IsLetter) : null;
 
@@ -667,7 +702,7 @@ namespace ClaudeMascot
                         x -= MascotArt.WidthOf(status);
                         isAsleep = DrawSession(graphics, status, new PointF(position.X + x * scale, position.Y), x, scale, seconds, gear, status == reminder);
                         DrawUsage(graphics, status, usages, x, scale, seconds);
-                        AddBubble(x + MascotArt.Width / 2f, status.Lift, status.IsLetter || IsFocusOn ? "" : status.News);
+                        AddBubble(x + MascotArt.Width / 2f, status.Lift, status.IsLetter || IsQuiet ? "" : status.News);
                         AddBubble(x + MascotArt.Width / 2f, 0, status == reminder ? MascotArt.Describe(breaks.Worked) + " of work. Take a break!" : "");
                     }
                     graphics.ResetTransform();
@@ -761,7 +796,7 @@ namespace ClaudeMascot
                 MascotArt.DrawLetter(graphics, MascotArt.HatFor(status.Look, DateTime.Now), status.Limit != "");
                 return false;
             }
-            status.IsUrgent &= !IsFocusOn;
+            status.IsUrgent &= !IsQuiet;
             pose = habits.Next(status, seconds, DateTime.Now.Hour);
             pose = isReminder ? Pose.Stretch : pose;
             status.Lift = MascotArt.LiftOf(pose, time);
@@ -806,7 +841,7 @@ namespace ClaudeMascot
             {
                 MascotArt.DrawChat(graphics, seconds);
             }
-            if (status.IsParty && !IsFocusOn)
+            if (status.IsParty && !IsQuiet)
             {
                 MascotArt.DrawConfetti(graphics, seconds);
             }
@@ -865,7 +900,7 @@ namespace ClaudeMascot
         }
 
         // Draws a greeting after a click, facts about the mascot under the mouse, or
-        // in turn what the mascots say on their own
+        // in turn what the mascots say on their own; in a meeting only until when it lasts
         // Input: graphics
         // Output: none
         private void DrawText(Graphics graphics)
@@ -878,6 +913,14 @@ namespace ClaudeMascot
             float mouseY = (Cursor.Position.Y - framePosition.Y) / frameScale;
             Tuple<PointF, string> cloud = lastClouds.FirstOrDefault(item => Math.Abs(item.Item1.X - mouseX) <= UsageArt.HalfWidth && Math.Abs(item.Item1.Y - mouseY) <= UsageArt.HalfHeight);
 
+            if (IsMeetingOn)
+            {
+                if (status != null)
+                {
+                    MascotArt.DrawBubble(graphics, DescribeMeeting(), middle, frameWidth, agent == null ? status.Lift : 0);
+                }
+                return;
+            }
             if (status == null)
             {
                 if (cloud != null)

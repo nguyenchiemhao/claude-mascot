@@ -18,6 +18,7 @@ namespace ClaudeMascot
             ToolStripMenuItem weather = new ToolStripMenuItem { Enabled = false };
             ToolStripMenuItem autoStart = new ToolStripMenuItem("Start with Windows");
             ToolStripMenuItem focus = new ToolStripMenuItem();
+            ToolStripMenuItem meeting = new ToolStripMenuItem();
             ToolStripMenuItem cloudScript = new ToolStripMenuItem("Copy cloud setup script");
             ContextMenuStrip menu = new ContextMenuStrip();
             int fixedItems = 0;
@@ -34,9 +35,17 @@ namespace ClaudeMascot
                 {
                     menu.Items.RemoveAt(0);
                 }
-                window.DescribeUsages().ForEach(text => menu.Items.Insert(0, new ToolStripMenuItem(text.Replace("&", "&&")) { Enabled = false }));
-                InsertSessions(menu, window.ListSessions(), window);
+                if (window.IsMeetingOn)
+                {
+                    menu.Items.Insert(0, new ToolStripMenuItem("Names are hidden in a meeting") { Enabled = false });
+                }
+                else
+                {
+                    window.DescribeUsages().ForEach(text => menu.Items.Insert(0, new ToolStripMenuItem(text.Replace("&", "&&")) { Enabled = false }));
+                    InsertSessions(menu, window.ListSessions(), window);
+                }
                 FillFocus(focus, window);
+                MascotMenu.FillMeeting(meeting, window);
                 autoStart.Checked = AutoStart.IsEnabled();
             };
             menu.Items.Add(new ToolStripSeparator());
@@ -44,6 +53,7 @@ namespace ClaudeMascot
             menu.Items.Add(weather);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(focus);
+            menu.Items.Add(meeting);
             foreach (Setting setting in window.Settings.All)
             {
                 menu.Items.Add(CreateChoice(setting, window.UseSetting));

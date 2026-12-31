@@ -108,6 +108,11 @@ doing on this PC.
 - Right-click a mascot to open its session, to open the folder of the project, or to
   hide the session. A hidden session shows nothing and makes no sound, even when it needs
   you, until you write to it again. The tray menu still lists it.
+- Before you share your screen, right-click a mascot or the tray icon and choose "Meeting mode" for 30
+  minutes, 1 hour or 2 hours. The mascots go on moving, but show no names, questions or
+  other texts, make no sound and do not jump. The two menus hide the names, too. Rest the
+  mouse on a mascot to see until when it lasts; the same menus end it sooner. Afterwards
+  everything shows again. It survives a restart of the mascot.
 - Click the idle mascot to open Claude: the desktop app, or a new Claude tab in VS Code,
   Cursor, Windsurf or VSCodium with the Claude Code extension. The one you used last
   comes to the front; when none is open, one is started. Without any of them the

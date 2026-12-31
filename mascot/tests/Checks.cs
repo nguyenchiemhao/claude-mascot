@@ -1806,6 +1806,8 @@ namespace ClaudeMascot
             Equal("name in the evening", "Until midnight", FocusTime.Options(day.Date.AddHours(20))[2]);
             Equal("saved end", day, FocusTime.FromText(FocusTime.ToText(day)));
             Equal("damaged end", DateTime.MinValue, FocusTime.FromText("soon"));
+            Equal("meeting names", "30 minutes|1 hour|2 hours", string.Join("|", FocusTime.MeetingOptions));
+            Equal("meeting ends", "30|60|120", string.Join("|", FocusTime.MeetingOptions.Select((name, i) => (FocusTime.MeetingEndOf(i, day) - day).TotalMinutes)));
         }
 
         // Survives late messages and sessions that vanished
