@@ -14,6 +14,7 @@ namespace ClaudeMascot
     {
         private const int FieldCount = 20;
         private const int LongestQuestion = 200;
+        private const string BackAt = ", back at ";
 
         public string Name = "";
         public string Session = "";
@@ -242,7 +243,36 @@ namespace ClaudeMascot
             // shortcut: only the message for the user has the time, such as "resets 7:30pm
             // (Asia/Tokyo)"; if its words change, the time is missing.
             reset = Regex.Match(Read(fields, "last_assistant_message"), @"\bresets ([\w:, ]{1,30})");
-            return "limit reached" + (reset.Success ? ", back at " + reset.Groups[1].Value.Trim() : "");
+            return "limit reached" + (reset.Success ? BackAt + reset.Groups[1].Value.Trim() : "");
+        }
+
+        // Works out when a limit is over
+        // Input: what ReadLimit wrote, when the limit has stopped the work
+        // Output: time, null when it is not known
+        public static DateTime? ResetOf(string limit, DateTime since)
+        {
+            // shortcut: takes the time zone of the message for the one of this PC, which
+            // Claude Code uses; read the zone if that changes.
+            DateTime start = since.ToLocalTime();
+            string text = limit.Split(new[] { BackAt }, StringSplitOptions.None).Last();
+            DateTime time;
+
+            if (DateTime.TryParseExact(text, new[] { "h:mmtt", "htt" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out time))
+            {
+                time = start.Date + time.TimeOfDay;
+                // The limit can end in the minute in which it stops the work.
+                time = time < start.AddMinutes(-10) ? time.AddDays(1) : time;
+            }
+            else if (DateTime.TryParseExact(text, new[] { "MMM d, h:mmtt", "MMM d, htt" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out time))
+            {
+                time = time.AddYears(start.Year - time.Year);
+                time = time < start.AddDays(-1) ? time.AddYears(1) : time;
+            }
+            else
+            {
+                return null;
+            }
+            return DateTime.SpecifyKind(time, DateTimeKind.Local).ToUniversalTime();
         }
 
         // Reads one field of any kind

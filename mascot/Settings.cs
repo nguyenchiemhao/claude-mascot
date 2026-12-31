@@ -93,6 +93,8 @@ namespace ClaudeMascot
         public const string NoBreak = "Off";
         public readonly Setting Break = new Setting("Break reminder", "After 90 minutes", "After 90 minutes", NoBreak);
 
+        public readonly Setting Awake = new Setting("Keep the PC awake", "While Claude works", "While Claude works", "Off");
+
         public readonly Setting Side = new Setting("Side", "Right", "Right", "Left");
         public readonly Setting Hotkey = new Setting("Hotkey", "Ctrl+Alt+J", "Ctrl+Alt+J", "Ctrl+Alt+M", "Ctrl+Shift+F12", "Off");
 
@@ -126,7 +128,7 @@ namespace ClaudeMascot
         // Lists the settings in the order of the menu
         public Setting[] All
         {
-            get { return new[] { Side, Size, Sound, Cheer, Volume, Rest, Ways, PaperPile, Usage, Weather, Break, Hotkey, Cloud }; }
+            get { return new[] { Side, Size, Sound, Cheer, Volume, Rest, Ways, PaperPile, Usage, Weather, Break, Awake, Hotkey, Cloud }; }
         }
 
         // Gets the size, 1 for 100%

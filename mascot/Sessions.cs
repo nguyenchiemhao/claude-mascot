@@ -225,6 +225,10 @@ namespace ClaudeMascot
         private static readonly TimeSpan TalkTime = TimeSpan.FromSeconds(2.5);
         private static readonly TimeSpan ByeTime = TimeSpan.FromSeconds(3);
         private static readonly TimeSpan LimitTime = TimeSpan.FromSeconds(8);
+
+        // The message about a limit has no seconds
+        private static readonly TimeSpan LimitMargin = TimeSpan.FromMinutes(1);
+        public const string LimitOver = "the limit is over, you can go on";
         private static readonly TimeSpan FlagTime = TimeSpan.FromSeconds(6);
 
         // Stands for the tool of a command that runs tests
@@ -445,7 +449,16 @@ namespace ClaudeMascot
         // Output: boolean
         private static bool IsOpen(Session session, DateTime now, Func<int, DateTime, bool> isOpen)
         {
-            return !session.HasEnded && now - session.LastNews <= Forgotten && isOpen(session.App, session.LastNews);
+            return !session.HasEnded && !IsForgotten(session, now) && isOpen(session.App, session.LastNews);
+        }
+
+        // Tells whether a session had no news for too long; one that a limit has stopped has
+        // none before the limit is over
+        // Input: session, current time
+        // Output: boolean
+        private static bool IsForgotten(Session session, DateTime now)
+        {
+            return now - (HookEvent.ResetOf(session.Limit, session.LastNews) ?? session.LastNews) > Forgotten;
         }
 
         // Updates a session with one event
@@ -573,6 +586,41 @@ namespace ClaudeMascot
             }
         }
 
+        // Calls back the sessions whose usage limit is over
+        // Input: current time, function that tells whether a program runs since a time
+        // Output: true when one comes back that the user wants to see
+        public bool Resume(DateTime now, Func<int, DateTime, bool> isOpen)
+        {
+            List<Session> free = all.Values
+                .Where(session => session.Mood == Mood.Failed && now >= HookEvent.ResetOf(session.Limit, session.Since) + LimitMargin && IsOpen(session, now, isOpen))
+                .ToList();
+
+            foreach (Session session in free)
+            {
+                // From here on it is like finished work with a question.
+                session.Mood = Mood.Done;
+                session.Limit = session.Question = LimitOver;
+                session.Since = now - LimitTime;
+                session.StartedAt = now;
+                session.StoppedAt = session.ArrivedAt = now;
+                session.LeaveAt = session.ChatUntil = null;
+                session.LastNews = now;
+                session.IsUnseen = true;
+            }
+            return free.Any(session => !session.IsHidden);
+        }
+
+        // Tells whether Claude works on this PC, so that it must not go to sleep
+        // Input: current time
+        // Output: boolean
+        public bool IsWorking(DateTime now)
+        {
+            return all.Values
+                .Where(session => session.App != CloudApp)
+                .Select(session => StatusOf(session, now))
+                .Any(status => status.RunningAgents > 0 || (status.Mood == Mood.Working && status.Work != Work.Watch));
+        }
+
         // Hides a session until the user writes to it again
         // Input: id
         // Output: none
@@ -603,7 +651,7 @@ namespace ClaudeMascot
             List<Status> shown;
 
             CountTime(now);
-            foreach (string key in all.Keys.Where(key => now - all[key].LastNews > Forgotten).ToList())
+            foreach (string key in all.Keys.Where(key => IsForgotten(all[key], now)).ToList())
             {
                 all.Remove(key);
             }

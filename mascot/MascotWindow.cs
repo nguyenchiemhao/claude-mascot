@@ -147,6 +147,12 @@ namespace ClaudeMascot
                 breaks.Update(DateTime.UtcNow, idle);
                 // Nobody reads a window while the user is away.
                 sessions.See(status => idle < AwayTime && AppWindow.IsInFront(status), AppWindow.IsRunning);
+                Native.KeepAwake(Settings.Awake.Value != "Off" && sessions.IsWorking(DateTime.UtcNow));
+                if (sessions.Resume(DateTime.UtcNow, AppWindow.IsRunning))
+                {
+                    PlayNews("");
+                    SaveSessions();
+                }
             };
             breakTimer.Start();
         }
@@ -521,11 +527,22 @@ namespace ClaudeMascot
         {
             Mood? news = sessions.Apply(hook, time);
 
-            if (news != null && isFresh && Visible && !IsQuiet)
+            if (news != null && isFresh)
             {
-                Chime.Play(Settings.Sound.Value, Settings.Loudness, news == Mood.Done ? Settings.Cheer.Value : "");
+                PlayNews(news == Mood.Done ? Settings.Cheer.Value : "");
             }
             SaveSessions();
+        }
+
+        // Plays the sound for news, unless it would disturb
+        // Input: cheering sound, empty for the plain one
+        // Output: none
+        private void PlayNews(string cheer)
+        {
+            if (Visible && !IsQuiet)
+            {
+                Chime.Play(Settings.Sound.Value, Settings.Loudness, cheer);
+            }
         }
 
         // Saves the sessions together with the totals that belong to them
@@ -793,7 +810,7 @@ namespace ClaudeMascot
                 graphics.ResetTransform();
                 graphics.ScaleTransform(scale, scale);
                 graphics.TranslateTransform(x, 0);
-                MascotArt.DrawLetter(graphics, MascotArt.HatFor(status.Look, DateTime.Now), status.Limit != "");
+                MascotArt.DrawLetter(graphics, MascotArt.HatFor(status.Look, DateTime.Now), status.Limit != "" && status.Limit != Sessions.LimitOver);
                 return false;
             }
             status.IsUrgent &= !IsQuiet;

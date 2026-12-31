@@ -66,6 +66,8 @@ namespace ClaudeMascot
             CheckSteps();
             CheckPaperPile();
             CheckLimits();
+            CheckResume();
+            CheckAwake();
             CheckUsage();
             CheckServers();
             CheckForecast();
@@ -418,6 +420,90 @@ namespace ClaudeMascot
             Equal("an answer from the user is enough", "a", show(sessions, later.AddSeconds(9), false));
             send("Interrupt", "a", later.AddSeconds(10));
             Equal("no letter after a stop by the user", "-", show(sessions, later.AddMinutes(5), false));
+        }
+
+        // Calls a session back when its usage limit is over
+        // Input: none
+        // Output: none
+        private static void CheckResume()
+        {
+            Func<string, DateTime, string> reset = (limit, since) => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:yyyy-MM-dd HH:mm}", HookEvent.ResetOf(limit, since.ToUniversalTime()) == null ? (object)"-" : HookEvent.ResetOf(limit, since.ToUniversalTime()).Value.ToLocalTime());
+            DateTime day = new DateTime(2026, 12, 30, 16, 8, 0, DateTimeKind.Local);
+            DateTime stop = day.ToUniversalTime();
+            DateTime back = stop.AddMinutes(152);
+            Sessions sessions = new Sessions();
+            Sessions restarted = new Sessions();
+            HookEvent end = Create("StopFailure", "", "", "", "s", 2);
+            Status status;
+
+            Equal("later that day", "2026-12-30 18:40", reset("limit reached, back at 6:40pm", day));
+            Equal("a whole hour after midnight", "2026-12-31 01:00", reset("limit reached, back at 1am", day));
+            Equal("a moment ago", "2026-12-30 16:07", reset("limit reached, back at 4:07pm", day));
+            Equal("a day of the week limit", "2026-12-31 17:00", reset("limit reached, back at Dec 31, 5pm", day));
+            Equal("a day in the next year", "2027-01-02 17:30", reset("limit reached, back at Jan 2, 5:30pm", day));
+            Equal("no time", "-", reset("limit reached", day));
+            Equal("strange time", "-", reset("limit reached, back at noon", day));
+
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), stop.AddHours(-1));
+            end.Limit = "limit reached, back at 6:40pm";
+            sessions.Apply(end, stop);
+            restarted.Restore(sessions.ToText(), (app, since) => true);
+            Equal("too early", false, sessions.Resume(back, (app, since) => true));
+            Equal("its window has closed", false, sessions.Resume(back.AddMinutes(1), (app, since) => false));
+            Equal("the limit is over", true, sessions.Resume(back.AddMinutes(1), (app, since) => true));
+            Equal("only once", false, sessions.Resume(back.AddMinutes(2), (app, since) => true));
+            status = Current(sessions, back.AddMinutes(1).AddSeconds(2));
+            Equal("comes back and tells", "app: the limit is over, you can go on", status.News);
+            Equal("without a party", false, status.IsParty);
+            Equal("stays for a while", "the limit is over, you can go on", Current(sessions, back.AddMinutes(20)).Question);
+            Equal("the hotkey finds it", "s", sessions.NextWaiting(back.AddMinutes(20), (app, since) => true).Session);
+            Equal("then leaves a letter", true, sessions.Visible(back.AddMinutes(40), 5).Any(item => item.IsLetter));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 3), back.AddMinutes(41));
+            Equal("goes on", "", Current(sessions, back.AddMinutes(41)).Limit + Current(sessions, back.AddMinutes(41)).Question);
+            Equal("also after a restart", true, restarted.Resume(back.AddHours(1), (app, since) => true));
+
+            sessions = new Sessions();
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), stop);
+            end.Limit = "limit reached, back at Jan 2, 5pm";
+            sessions.Apply(end, stop);
+            sessions.Visible(stop.AddDays(2), 5);
+            Equal("waits for days", true, sessions.Resume(stop.AddDays(3).AddHours(2), (app, since) => true));
+
+            sessions = new Sessions();
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), stop);
+            end.Limit = "limit reached, back at 6:40pm";
+            sessions.Apply(end, stop);
+            sessions.Hide("s");
+            Equal("a hidden one makes no sound", false, sessions.Resume(back.AddMinutes(1), (app, since) => true));
+        }
+
+        // Tells when the PC must not go to sleep
+        // Input: none
+        // Output: none
+        private static void CheckAwake()
+        {
+            Sessions sessions = new Sessions();
+            HookEvent stop = Create("Stop", "", "", "", "s", 5);
+
+            Equal("nobody works", false, sessions.IsWorking(Start));
+            sessions.Apply(Create("UserPromptSubmit", "", "", "", "s", 1), Start);
+            Equal("Claude works", true, sessions.IsWorking(Start.AddMinutes(1)));
+            sessions.Apply(Create("PermissionRequest", "Bash", "", "", "s", 2), Start.AddMinutes(2));
+            Equal("Claude waits for the user", false, sessions.IsWorking(Start.AddMinutes(3)));
+            sessions.Apply(Create("SubagentStart", "", "", "a", "s", 3), Start.AddMinutes(3));
+            Equal("an agent works", true, sessions.IsWorking(Start.AddMinutes(4)));
+            sessions.Apply(Create("SubagentStop", "", "", "a", "s", 4), Start.AddMinutes(4));
+            stop.BackgroundTasks = new List<BackgroundTask> { new BackgroundTask { Id = "1", IsServer = true } };
+            sessions.Apply(stop, Start.AddMinutes(5));
+            Equal("only a server runs", false, sessions.IsWorking(Start.AddMinutes(6)));
+            stop.Order = 6;
+            stop.BackgroundTasks = new List<BackgroundTask> { new BackgroundTask { Id = "2" } };
+            sessions.Apply(stop, Start.AddMinutes(6));
+            Equal("a task runs", true, sessions.IsWorking(Start.AddMinutes(7)));
+
+            sessions = new Sessions();
+            sessions.Apply(new HookEvent { Name = "UserPromptSubmit", Session = "c", Folder = "app", App = Sessions.CloudApp, Order = 1 }, Start);
+            Equal("the cloud needs no PC", false, sessions.IsWorking(Start.AddMinutes(1)));
         }
 
         // Lets sessions and agents go that a usage limit has stopped

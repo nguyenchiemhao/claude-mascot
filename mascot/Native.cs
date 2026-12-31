@@ -28,6 +28,9 @@ namespace ClaudeMascot
         private const int ULW_ALPHA = 2;
         private const int AC_SRC_ALPHA = 1;
 
+        private const uint ES_CONTINUOUS = 0x80000000;
+        private const uint ES_SYSTEM_REQUIRED = 0x1;
+
         public delegate bool EnumWindowsCallback(IntPtr window, IntPtr data);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -128,6 +131,18 @@ namespace ClaudeMascot
 
         [DllImport("user32.dll")]
         private static extern bool GetLastInputInfo(ref LastInput input);
+
+        [DllImport("kernel32.dll")]
+        private static extern uint SetThreadExecutionState(uint state);
+
+        // Keeps the PC from going to sleep by itself, while the screen may turn off. It
+        // lasts as long as the calling thread.
+        // Input: whether to keep it awake
+        // Output: none
+        public static void KeepAwake(bool isAwake)
+        {
+            SetThreadExecutionState(ES_CONTINUOUS | (isAwake ? ES_SYSTEM_REQUIRED : 0));
+        }
 
         // Tells how long the user has not touched mouse and keyboard
         // Input: none

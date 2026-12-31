@@ -88,6 +88,14 @@ doing on this PC.
   7:30pm", waves goodbye after 8 seconds and leaves a letter with a clock. Rest the mouse
   on the letter to read the time again. An agent that a limit or another error has stopped
   leaves like a finished one, and its session goes on. In the cloud the reason is not known.
+- When that time has come, the mascot is back with a soft sound: "my-app: the limit is
+  over, you can go on". It keeps a blue "?" for half an hour, then leaves a letter. Click
+  it, or press the hotkey, to open the session. This needs the time in the message of
+  Claude Code, and the window of the session must still be open.
+- While Claude works on this PC, Windows does not go to sleep by itself, but the screen
+  may turn off. It may sleep again when Claude is done, waits for you, or only a server
+  runs. Closing the lid or choosing Sleep still works. A single command that runs for more
+  than 30 minutes, or one that you had to allow, does not keep the PC awake.
 - When Claude starts to wait, a bubble shows its question, or the tool that needs
   permission. After a turn it says "my-app, done in 12m 05s", and then what the
   next-step box of the desktop app asks. Each text leaves after 5 seconds; the red "!"
@@ -162,6 +170,7 @@ doing on this PC.
   - Paper pile: how many tokens make it full (170k, 370k or 950k), or off.
   - Usage: show the cloud always, below 50%, or off.
   - Break reminder: after 90 minutes, or off.
+  - Keep the PC awake: while Claude works, or off.
   - Hotkey: Ctrl+Alt+J, Ctrl+Alt+M, Ctrl+Shift+F12 or off. A message tells you when
     another app already has it.
   - Cloud sessions: off, or on after the setup [below](#cloud-sessions).
